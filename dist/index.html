@@ -55,6 +55,9 @@ button:hover,select:hover{border-color:var(--accent)}
 .ma-row input{width:100%;height:32px}
 .ma-row input[type=number]{font:inherit;padding:4px;border:1px solid var(--line);border-radius:4px}
 .ma-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+#fibonacci-settings-trigger{cursor:pointer;border-bottom:1px dotted var(--muted)}
+.fib-field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;font-size:14px}
+.fib-field input:not([type=checkbox]),.fib-field select{width:120px;min-height:32px;padding:4px;font:inherit}
 .grid{display:grid;grid-template-columns:minmax(0,var(--left-chart,1fr)) minmax(0,var(--right-chart,1fr));gap:0}
 .grid.single-chart{grid-template-columns:minmax(0,1fr)}
 .chart-panel-tabs{display:flex;justify-content:flex-end}
@@ -111,7 +114,7 @@ a{color:inherit}
 <label><input id="vwap-toggle" type="checkbox" checked>VWAP</label>
 <label><input id="rsi-toggle" type="checkbox" checked>RSI</label>
 <label><input id="cci-toggle" type="checkbox" checked>CCI</label>
-<label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked>Fibonacci</label>
+<label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="더블클릭하여 Fibonacci 설정">Fibonacci</span></label>
 <label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked>RSI (KO)</label>
 </div>
 
@@ -145,6 +148,20 @@ a{color:inherit}
 <form id="ma-settings-form">
 <div id="ma-settings-rows"></div>
 <div class="ma-actions"><button type="button" id="ma-cancel">취소</button><button type="submit">적용</button></div>
+</form>
+</dialog>
+<dialog class="ma-dialog" id="fibonacci-settings" aria-labelledby="fibonacci-settings-title">
+<h2 id="fibonacci-settings-title">Fibonacci 설정</h2>
+<form id="fibonacci-settings-form">
+<label class="fib-field">Swing Range <input id="fib-swing" type="number" min="1" max="500" step="1" required></label>
+<label class="fib-field">첫 번째 비율 <select id="fib-ratio1"><option>0.236</option><option>0.382</option><option>0.5</option><option>0.618</option><option>0.786</option></select></label>
+<label class="fib-field">두 번째 비율 <select id="fib-ratio2"><option>0.236</option><option>0.382</option><option>0.5</option><option>0.618</option><option>0.786</option></select></label>
+<label class="fib-field">영역 표시 <input id="fib-show-area" type="checkbox"></label>
+<label class="fib-field">영역 색상 <input id="fib-area-color" type="color"></label>
+<label class="fib-field">영역 투명도 (%) <input id="fib-area-transparency" type="number" min="0" max="100" step="1" required></label>
+<label class="fib-field">경계선 색상 <input id="fib-line-color" type="color"></label>
+<label class="fib-field">경계선 투명도 (%) <input id="fib-line-transparency" type="number" min="0" max="100" step="1" required></label>
+<div class="ma-actions"><button type="button" id="fib-cancel">취소</button><button type="submit">적용</button></div>
 </form>
 </dialog>
 <script src="order-block.js"></script>
@@ -391,6 +408,9 @@ function draw(panel) {
   const high = ceiling + span*0.08
   const maxVolume = Math.max(...rows.map(row => row.volume))
   const y = price => plot.bottom - (price-low)/(high-low)*(plot.bottom-plot.top)
+  panel.fibonacciScreen = fibonacci.map(point => ({
+    top:y(Math.max(point.upper,point.lower)), bottom:y(Math.min(point.upper,point.lower))
+  }))
   const step = plotWidth/rows.length
   const x = i => plot.left + step*(i+0.5)
   const price = priceFormatter(candleCeiling)
@@ -623,6 +643,7 @@ async function load(reset = false) {
   const selected = coin
   const intervals = pairs[Number(menu.value)]
   const candleCount = displayedCandleCount
+  const warmup = Math.max(indicatorWarmup,fibonacciSettings.swingRange-1)
   const asOf = Date.now()
   if (reset) {
     extendedOrderBlocks.clear()
@@ -641,6 +662,8 @@ async function load(reset = false) {
       panel.movingAverages = []
       panel.vwap = []
       panel.fibonacci = []
+      panel.fibonacciHistory = null
+      panel.fibonacciScreen = []
       panel.hover = null
       panel.previous = null
       panel.orderBlocks = []
@@ -662,7 +685,7 @@ async function load(reset = false) {
     })
   try {
     const left = (await fetchCandles(symbol,intervals[0],request.signal,{
-      limit:String(candleCount+indicatorWarmup+1)
+      limit:String(candleCount+warmup+1)
     }))
       .filter(candle => candle.time <= asOf)
     if (activeRequest !== request) return
@@ -672,8 +695,8 @@ async function load(reset = false) {
     const rightInterval = intervals[1]
     const rightIntervalMs = Number(rightInterval.slice(0,-1))*(rightInterval.endsWith('h') ? 3600000 : 60000)
     const rightWithPrior = (await fetchCandles(symbol,rightInterval,request.signal,{
-      startTime:previous.time-rightIntervalMs*indicatorWarmup,endTime,
-      limit:String(indicatorWarmup+100)
+      startTime:previous.time-rightIntervalMs*warmup,endTime,
+      limit:String(warmup+100)
     })).filter(candle => candle.time <= endTime)
     const right = rightWithPrior.filter(candle => candle.time >= previous.time && candle.time <= endTime)
     if (activeRequest !== request) return
@@ -683,6 +706,7 @@ async function load(reset = false) {
     panels[0].cci = calculateCci(left,panels[0].rows.length)
     panels[0].movingAverages = calculateMovingAverages(left,panels[0].rows.length)
     panels[0].fibonacci = calculateFibonacci(left,panels[0].rows.length)
+    panels[0].fibonacciHistory = left
     panels[0].vwap = calculateSessionVwap(left,panels[0].rows.length)
     panels[0].priorCandle = left.at(-candleCount-1)
     if (intervals[0] === '1d') renderDaily(panels[0].rows)
@@ -691,6 +715,7 @@ async function load(reset = false) {
     panels[1].cci = calculateCci(rightWithPrior,right.length)
     panels[1].movingAverages = calculateMovingAverages(rightWithPrior,right.length)
     panels[1].fibonacci = calculateFibonacci(rightWithPrior,right.length)
+    panels[1].fibonacciHistory = rightWithPrior
     panels[1].priorCandle = rightWithPrior.findLast(candle => candle.time < previous.time)
     updateCountdown()
     panels[1].previous = previous
@@ -733,6 +758,49 @@ async function load(reset = false) {
 }
 
 const legend = document.querySelector('.moving-averages')
+const fibonacciDialog = document.querySelector('#fibonacci-settings')
+const fibonacciTrigger = document.querySelector('#fibonacci-settings-trigger')
+const fibonacciFields = {
+  swingRange:document.querySelector('#fib-swing'),
+  ratio1:document.querySelector('#fib-ratio1'), ratio2:document.querySelector('#fib-ratio2'),
+  showArea:document.querySelector('#fib-show-area'),
+  areaColor:document.querySelector('#fib-area-color'),
+  areaTransparency:document.querySelector('#fib-area-transparency'),
+  lineColor:document.querySelector('#fib-line-color'),
+  lineTransparency:document.querySelector('#fib-line-transparency')
+}
+function openFibonacciSettings() {
+  for (const [key,input] of Object.entries(fibonacciFields)) {
+    if (key === 'showArea') input.checked = fibonacciSettings[key]
+    else input.value = fibonacciSettings[key]
+  }
+  fibonacciDialog.showModal()
+}
+fibonacciTrigger.addEventListener('click',event => event.preventDefault())
+fibonacciTrigger.addEventListener('dblclick',event => {
+  event.preventDefault()
+  openFibonacciSettings()
+})
+fibonacciTrigger.addEventListener('keydown',event => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    openFibonacciSettings()
+  }
+})
+document.querySelector('#fib-cancel').addEventListener('click',() => fibonacciDialog.close())
+document.querySelector('#fibonacci-settings-form').addEventListener('submit',event => {
+  event.preventDefault()
+  for (const [key,input] of Object.entries(fibonacciFields)) {
+    fibonacciSettings[key] = key === 'showArea' ? input.checked
+      : input.type === 'color' ? input.value : Number(input.value)
+  }
+  for (const panel of panels) {
+    if (panel.rows.length && panel.fibonacciHistory) panel.fibonacci = calculateFibonacci(panel.fibonacciHistory,panel.rows.length)
+    draw(panel)
+  }
+  fibonacciDialog.close()
+  load()
+})
 const maDialog = document.querySelector('#ma-settings')
 const maRows = document.querySelector('#ma-settings-rows')
 for (const [period,color,width] of movingAverageStyles) {
@@ -780,6 +848,12 @@ document.querySelector('#ma-settings-form').addEventListener('submit',event => {
   maDialog.close()
 })
 for (const panel of panels) {
+  panel.canvas.addEventListener('dblclick',event => {
+    if (!fibonacciToggle.checked || !panel.rows.length) return
+    const index = Math.floor((event.offsetX-panel.plot.left)/panel.plot.step)
+    const zone = panel.fibonacciScreen?.[index]
+    if (zone && event.offsetY >= zone.top-4 && event.offsetY <= zone.bottom+4) openFibonacciSettings()
+  })
   panel.cciCanvas = document.createElement('canvas')
   panel.cciCanvas.className = 'cci-pane'
   panel.cciCanvas.setAttribute('role','img')
