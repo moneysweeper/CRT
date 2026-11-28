@@ -5,17 +5,23 @@
  * Changes: JavaScript calculations and Canvas rendering using source defaults.
  * Swing Range 20, Use Pivots false, Golden Zone 0.5–0.618, Show Area true.
  */
-function calculateFibonacci(rows, visibleCount) {
+const fibonacciSettings = {
+  swingRange:20, ratio1:0.5, ratio2:0.618, showArea:true,
+  areaColor:'#ffeb3b', areaTransparency:70,
+  lineColor:'#ffeb3b', lineTransparency:80
+}
+
+function calculateFibonacci(rows, visibleCount, settings = fibonacciSettings) {
   return rows.map((row,index) => {
-    const window = rows.slice(Math.max(0,index-19),index+1)
+    const window = rows.slice(Math.max(0,index-settings.swingRange+1),index+1)
     const top = Math.max(...window.map(bar => bar.high))
     const bottom = Math.min(...window.map(bar => bar.low))
     const difference = top-bottom
-    return {upper:top-difference*0.5,lower:top-difference*0.618}
+    return {upper:top-difference*settings.ratio1,lower:top-difference*settings.ratio2}
   }).slice(-visibleCount)
 }
 
-function drawFibonacci(ctx, points, x, y) {
+function drawFibonacci(ctx, points, x, y, settings = fibonacciSettings) {
   if (!points.length) return
   ctx.save()
   ctx.setLineDash([])
@@ -26,9 +32,11 @@ function drawFibonacci(ctx, points, x, y) {
   })
   for (let index = points.length-1; index >= 0; index--) ctx.lineTo(x(index),y(points[index].lower))
   ctx.closePath()
-  ctx.fillStyle = 'rgba(255,235,59,0.3)'
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(255,235,59,0.2)'
+  ctx.fillStyle = settings.areaColor
+  ctx.globalAlpha = 1-settings.areaTransparency/100
+  if (settings.showArea) ctx.fill()
+  ctx.strokeStyle = settings.lineColor
+  ctx.globalAlpha = 1-settings.lineTransparency/100
   ctx.lineWidth = 1
   for (const key of ['upper','lower']) {
     ctx.beginPath()
@@ -40,4 +48,3 @@ function drawFibonacci(ctx, points, x, y) {
   }
   ctx.restore()
 }
-
