@@ -122,11 +122,11 @@ a{color:inherit}
 </select><button id="chart-expand" type="button" aria-pressed="false"><span class="expand-icon" aria-hidden="true">🔍</span><span id="chart-expand-label">화면확대</span></button><button id="right-chart-toggle" type="button" aria-expanded="true" aria-controls="right-chart">오른쪽 차트 숨기기</button></div>
 <div class="indicators">
 <label><input id="order-block" type="checkbox" checked><span id="ob-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="ob-settings" title="클릭하여 Order Block 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">Order Block</span></label>
-<label><input id="extended-order-block" type="checkbox">Order Block 확장</label>
-<label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked>ICT Concept</label>
+<label><input id="extended-order-block" type="checkbox"><span data-settings-panel="extended-ob" role="button" tabindex="0" aria-haspopup="dialog">Order Block 확장</span></label>
+<label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked><span data-settings-panel="ict" role="button" tabindex="0" aria-haspopup="dialog">ICT Concept</span></label>
 <label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
-<label><input id="rsi-toggle" type="checkbox" checked>RSI</label>
-<label><input id="cci-toggle" type="checkbox" checked>CCI</label>
+<label><input id="rsi-toggle" type="checkbox" checked><span data-settings-panel="rsi" role="button" tabindex="0" aria-haspopup="dialog">RSI</span></label>
+<label><input id="cci-toggle" type="checkbox" checked><span data-settings-panel="cci" role="button" tabindex="0" aria-haspopup="dialog">CCI</span></label>
 <label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="클릭하여 Fibonacci 설정">Fibonacci</span></label>
 <label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked><span id="rsi-ko-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="rsi-ko-settings" title="클릭하여 RSI (KO) 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">RSI (KO)</span></label>
 </div>
@@ -215,6 +215,7 @@ a{color:inherit}
 <script src="ict-concepts.js"></script>
 <script src="fibonacci.js"></script>
 <script src="rsi-optimized.js"></script>
+<script src="settings-panels.js"></script>
 <script>
 const pairs = [['1w','4h'], ['1d','1h'], ['4h','15m'], ['1h','5m']]
 const extendedIntervals = {'1w':['1d'],'1d':['4h','1h'],'4h':['1h','30m'],'1h':['30m']}
@@ -259,6 +260,15 @@ const indicatorPreferences = {
     areaColor:validPreferenceColor,lineColor:validPreferenceColor,
     areaTransparency:preferenceNumber(0,100,true),lineTransparency:preferenceNumber(0,100,true)
   }}
+}
+for (const [name,definition] of Object.entries(additionalSettingsPanels)) {
+  const validate = Object.fromEntries(definition.fields.map(field => [field.key,
+    field.type === 'color' ? value => typeof value === 'string' && (field.key === 'textColor' ? /^#[0-9a-f]{6}([0-9a-f]{2})?$/i : /^#[0-9a-f]{6}$/i).test(value)
+    : field.type === 'boolean' ? preferenceBoolean
+    : field.type === 'select' ? preferenceChoice(field.choices.map(choice => choice[0]))
+    : preferenceNumber(field.min,field.max,field.step === 1)
+  ]))
+  indicatorPreferences[name] = {settings:definition.settings,validate}
 }
 function restoreIndicatorPreferences() {
   for (const [name,{settings,validate}] of Object.entries(indicatorPreferences)) {
@@ -550,8 +560,9 @@ function draw(panel) {
   if (orderBlockToggle.checked) visibleIntervals.add(panel.interval)
   for (const interval of visibleIntervals) {
     const chart = panels.find(item => item.interval === interval)
-    const zones = chart?.orderBlocks ?? extendedOrderBlocks.get(interval)?.zones
-    if (zones?.length) drawOrderBlocks(ctx,zones,rows,plot,step,y,labels[interval],formatVolume)
+    const extended = extendedOrderBlockToggle.checked && extendedIntervals[panels[0].interval].includes(interval)
+    const zones = extended ? extendedOrderBlocks.get(interval)?.zones : chart?.orderBlocks
+    if (zones?.length) drawOrderBlocks(ctx,zones,rows,plot,step,y,labels[interval],formatVolume,extended ? extendedOrderBlockSettings : orderBlockSettings)
   }
   if (ictToggle.checked) drawIctConcepts(ctx,panel.ict,rows,plot,step,y)
   if (fibonacci.length) drawFibonacci(ctx,fibonacci,x,y)
@@ -739,7 +750,7 @@ async function refreshExtendedOrderBlocks(interval, symbol, timestamp, request) 
   if (activeRequest !== request) return
   extendedOrderBlocks.set(interval,{
     until:recent.at(-1).closeTime+1,
-    zones:calculateOrderBlocks([...older,...recent],timestamp)
+    zones:calculateOrderBlocks([...older,...recent],timestamp,extendedOrderBlockSettings)
   })
 }
 
@@ -864,8 +875,8 @@ async function load(reset = false) {
     status.textContent = ''
     if (orderBlockToggle.checked || extendedOrderBlockToggle.checked || ictToggle.checked || rsiOptToggle.checked) {
       const extra = extendedOrderBlockToggle.checked ? extendedIntervals[intervals[0]] : []
-      const native = panels.filter(panel => orderBlockToggle.checked || extra.includes(panel.interval))
-      const additional = extra.filter(interval => !intervals.includes(interval))
+      const native = panels.filter(panel => orderBlockToggle.checked)
+      const additional = extra
       const results = await Promise.allSettled([
         ...native.map(panel => refreshOrderBlocks(panel,symbol,asOf,request)),
         ...additional.map(interval => refreshExtendedOrderBlocks(interval,symbol,asOf,request)),
@@ -1418,6 +1429,7 @@ document.addEventListener('visibilitychange',() => {
   if (!document.hidden) updateCountdown()
   if (!document.hidden && Date.now()-lastUpdated >= refreshInterval) load()
 })
+initializeAdditionalSettingsPanels()
 applyLayoutDefaults()
 portraitPhoneLayout.addEventListener('change',() => {
   applyLayoutDefaults()
