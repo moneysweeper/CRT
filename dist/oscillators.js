@@ -1,3 +1,7 @@
+const rsiSettings = {length:14,source:'close',lower:30,upper:70,width:1.4,bullColor:'#c52636',bearColor:'#2962ff',bullFill:'#ffe4e6',bearFill:'#dbeafe',upperFill:'#fda4af',lowerFill:'#93c5fd',showFill:true}
+function indicatorPrice(row,source) {
+  return source === 'hlc3' ? (row.high+row.low+row.close)/3 : source === 'hl2' ? (row.high+row.low)/2 : source === 'ohlc4' ? (row.open+row.high+row.low+row.close)/4 : row[source]
+}
 function exponentialAverage(values, length) {
   let average = null
   let sum = 0
@@ -42,7 +46,7 @@ function calculateOscillators(history, visibleCount) {
   const slow = exponentialAverage(closes,26)
   const macd = slow.map((value,index) => value === null ? null : fast[index]-value)
   const signal = exponentialAverage(macd,9)
-  const rsi = relativeStrength(closes,14)
+  const rsi = relativeStrength(history.map(row=>indicatorPrice(row,rsiSettings.source)),rsiSettings.length)
   return macd.map((value,index) => ({
     macd:value, signal:signal[index], rsi:rsi[index],
     histogram:signal[index] === null ? null : value-signal[index]
@@ -66,10 +70,10 @@ function strokeOscillator(ctx, values, x, y, color, key) {
   ctx.stroke()
 }
 
-function strokeComparedOscillator(ctx, values, x, y, key, reference) {
-  for (const [above,color] of [[true,'#c52636'],[false,'#2962ff']]) {
+function strokeComparedOscillator(ctx, values, x, y, key, reference,style={bullColor:'#c52636',bearColor:'#2962ff',width:1.4}) {
+  for (const [above,color] of [[true,style.bullColor],[false,style.bearColor]]) {
     ctx.strokeStyle = color
-    ctx.lineWidth = 1.4
+    ctx.lineWidth = style.width
     ctx.beginPath()
     for (let index = 1; index < values.length; index++) {
       const previous = values[index-1]
@@ -100,12 +104,13 @@ function strokeComparedOscillator(ctx, values, x, y, key, reference) {
 }
 
 function fillRsiArea(ctx, values, x, y, left, right) {
+  if (!rsiSettings.showFill) return
   const start = values.findIndex(value => value.rsi !== null)
   if (start < 0 || start === values.length-1) return
   const middle = y(50)
   const bands = [
-    [70,100,'#fda4af'], [50,70,'#ffe4e6'],
-    [30,50,'#dbeafe'], [0,30,'#93c5fd']
+    [rsiSettings.upper,100,rsiSettings.upperFill], [50,rsiSettings.upper,rsiSettings.bullFill],
+    [rsiSettings.lower,50,rsiSettings.bearFill], [0,rsiSettings.lower,rsiSettings.lowerFill]
   ]
   for (const [min,max,color] of bands) {
     const top = y(max)
@@ -169,7 +174,7 @@ function drawOscillators(panel) {
   const panes = [
     {title:'MACD (12, 26, 9)', min:low-padding, max:high+padding, guides:[0],
       lines:[['macd',null,'MACD'],['signal','#000','시그널'],['histogram',null,'히스토그램']]},
-    {title:'RSI (14)', min:0, max:100, guides:[30,50,70],lines:[['rsi',null,'RSI']]}
+    {title:'RSI ('+rsiSettings.length+')', min:0, max:100, guides:[rsiSettings.lower,50,rsiSettings.upper],lines:[['rsi',null,'RSI']]}
   ]
 
   oscillatorCanvases.forEach((canvas,paneIndex) => {
@@ -226,7 +231,7 @@ function drawOscillators(panel) {
     }
     for (const [key,color] of pane.lines) {
       if (key === 'macd') strokeComparedOscillator(ctx,oscillators,x,y,key,row => row.signal)
-      else if (key === 'rsi') strokeComparedOscillator(ctx,oscillators,x,y,key,() => 50)
+      else if (key === 'rsi') strokeComparedOscillator(ctx,oscillators,x,y,key,() => 50,rsiSettings)
       else if (color) strokeOscillator(ctx,oscillators,x,y,color,key)
     }
     if (hover !== null) {
@@ -241,7 +246,7 @@ function drawOscillators(panel) {
     const fragments = isRsi
       ? [
         [pane.title+' ','#506075'],
-        [format(current.rsi),current.rsi === null ? '#506075' : current.rsi > 50 ? '#c52636' : current.rsi < 50 ? '#2962ff' : '#506075']
+        [format(current.rsi),current.rsi === null ? '#506075' : current.rsi > 50 ? rsiSettings.bullColor : current.rsi < 50 ? rsiSettings.bearColor : '#506075']
       ]
       : [
         [pane.title+' ','#506075'],
