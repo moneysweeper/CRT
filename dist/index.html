@@ -56,6 +56,11 @@ button:hover,select:hover{border-color:var(--accent)}
 .ma-row input[type=number]{font:inherit;padding:4px;border:1px solid var(--line);border-radius:4px}
 .ma-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 #fibonacci-settings-trigger{cursor:pointer;border-bottom:1px dotted var(--muted)}
+#fib-palette:not([hidden]),.ma-palette:not([hidden]){display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:8px 0;padding:6px;border:1px solid #cbd5e1;border-radius:6px}
+#fib-palette button,.ma-palette button{width:100%;aspect-ratio:1;min-height:0;padding:0;border:1px solid #94a3b8;border-radius:2px;cursor:pointer}
+#fib-palette button:hover,#fib-palette button:focus-visible,#fib-palette button[aria-pressed=true],.ma-palette button:hover,.ma-palette button:focus-visible,.ma-palette button[aria-pressed=true]{outline:2px solid #111827;outline-offset:1px;z-index:1}
+.ma-palette{grid-column:1/-1}
+.ma-color-button{height:32px;border:1px solid var(--line);border-radius:4px;background:white;cursor:pointer}
 .fib-field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;font-size:14px}
 .fib-field input:not([type=checkbox]),.fib-field select{width:120px;min-height:32px;padding:4px;font:inherit}
 .grid{display:grid;grid-template-columns:minmax(0,var(--left-chart,1fr)) minmax(0,var(--right-chart,1fr));gap:0}
@@ -157,7 +162,8 @@ a{color:inherit}
 <label class="fib-field">첫 번째 비율 <select id="fib-ratio1"><option>0.236</option><option>0.382</option><option>0.5</option><option>0.618</option><option>0.786</option></select></label>
 <label class="fib-field">두 번째 비율 <select id="fib-ratio2"><option>0.236</option><option>0.382</option><option>0.5</option><option>0.618</option><option>0.786</option></select></label>
 <label class="fib-field">영역 표시 <input id="fib-show-area" type="checkbox"></label>
-<label class="fib-field">영역 색상 <input id="fib-area-color" type="color"></label>
+<div class="fib-field"><span>영역 색상</span><input id="fib-area-color" type="hidden"><button id="fib-color-menu" type="button" aria-expanded="false" aria-controls="fib-palette">색상 선택</button></div>
+<div id="fib-palette" hidden aria-label="영역 색상 256색 팔레트"></div>
 <label class="fib-field">영역 투명도 (%) <input id="fib-area-transparency" type="number" min="0" max="100" step="1" required></label>
 <label class="fib-field">경계선 색상 <input id="fib-line-color" type="color"></label>
 <label class="fib-field">경계선 투명도 (%) <input id="fib-line-transparency" type="number" min="0" max="100" step="1" required></label>
@@ -769,11 +775,48 @@ const fibonacciFields = {
   lineColor:document.querySelector('#fib-line-color'),
   lineTransparency:document.querySelector('#fib-line-transparency')
 }
+const fibPalette = document.querySelector('#fib-palette')
+const fibColorMenu = document.querySelector('#fib-color-menu')
+const fibonacciPaletteColors = Array.from({length:256},(_,index) => {
+  const r = Math.round((index >> 5)*255/7)
+  const g = Math.round(((index >> 2)&7)*255/7)
+  const b = (index&3)*85
+  return '#'+[r,g,b].map(value => value.toString(16).padStart(2,'0')).join('')
+})
+function updateFibColorMenu() {
+  const color = fibonacciFields.areaColor.value
+  fibColorMenu.textContent = '색상 선택 '+color.toUpperCase()
+  fibColorMenu.style.borderLeft = '18px solid '+color
+  for (const swatch of fibPalette.children) swatch.setAttribute('aria-pressed',String(swatch.dataset.color === color))
+}
+for (const color of fibonacciPaletteColors) {
+  const swatch = document.createElement('button')
+  swatch.type = 'button'
+  swatch.dataset.color = color
+  swatch.style.backgroundColor = color
+  swatch.title = color.toUpperCase()
+  swatch.setAttribute('aria-label',color.toUpperCase())
+  swatch.addEventListener('click',() => {
+    fibonacciFields.areaColor.value = color
+    updateFibColorMenu()
+    fibPalette.hidden = true
+    fibColorMenu.setAttribute('aria-expanded','false')
+    fibColorMenu.focus()
+  })
+  fibPalette.append(swatch)
+}
+fibColorMenu.addEventListener('click',() => {
+  fibPalette.hidden = !fibPalette.hidden
+  fibColorMenu.setAttribute('aria-expanded',String(!fibPalette.hidden))
+})
 function openFibonacciSettings() {
   for (const [key,input] of Object.entries(fibonacciFields)) {
     if (key === 'showArea') input.checked = fibonacciSettings[key]
     else input.value = fibonacciSettings[key]
   }
+  fibPalette.hidden = true
+  fibColorMenu.setAttribute('aria-expanded','false')
+  updateFibColorMenu()
   fibonacciDialog.showModal()
 }
 fibonacciTrigger.addEventListener('click',event => event.preventDefault())
@@ -792,7 +835,7 @@ document.querySelector('#fibonacci-settings-form').addEventListener('submit',eve
   event.preventDefault()
   for (const [key,input] of Object.entries(fibonacciFields)) {
     fibonacciSettings[key] = key === 'showArea' ? input.checked
-      : input.type === 'color' ? input.value : Number(input.value)
+      : key.endsWith('Color') ? input.value : Number(input.value)
   }
   for (const panel of panels) {
     if (panel.rows.length && panel.fibonacciHistory) panel.fibonacci = calculateFibonacci(panel.fibonacciHistory,panel.rows.length)
@@ -815,18 +858,57 @@ for (const [period,color,width] of movingAverageStyles) {
   item.addEventListener('click',() => {
     for (const [p,c,w] of movingAverageStyles) {
       document.querySelector('#ma-color-'+p).value = c
+      updateMaColorButton(p)
+      document.querySelector('#ma-palette-'+p).hidden = true
+      document.querySelector('#ma-color-button-'+p).setAttribute('aria-expanded','false')
       document.querySelector('#ma-width-'+p).value = w
     }
     maDialog.showModal()
-    document.querySelector('#ma-color-'+period).focus()
+    document.querySelector('#ma-color-button-'+period).focus()
   })
   legend.append(item)
   const row = document.createElement('div')
   row.className = 'ma-row'
   row.innerHTML = '<span>SMA '+period+'</span>'+
-    '<label>색상<input type="color" id="ma-color-'+period+'" aria-label="SMA '+period+' 색상"></label>'+
+    '<div><input type="hidden" id="ma-color-'+period+'"><button type="button" class="ma-color-button" id="ma-color-button-'+period+'" aria-label="SMA '+period+' 색상 선택" aria-expanded="false" aria-controls="ma-palette-'+period+'">색상</button></div>'+
     '<label>굵기 (px)<input type="number" id="ma-width-'+period+'" min="0.5" max="8" step="0.1" required aria-label="SMA '+period+' 굵기"></label>'
   maRows.append(row)
+  const palette = document.createElement('div')
+  palette.id = 'ma-palette-'+period
+  palette.className = 'ma-palette'
+  palette.hidden = true
+  palette.setAttribute('aria-label','SMA '+period+' 256색 팔레트')
+  row.append(palette)
+  const colorButton = document.querySelector('#ma-color-button-'+period)
+  colorButton.addEventListener('click',() => {
+    palette.hidden = !palette.hidden
+    colorButton.setAttribute('aria-expanded',String(!palette.hidden))
+  })
+  for (const color of fibonacciPaletteColors) {
+    const swatch = document.createElement('button')
+    swatch.type = 'button'
+    swatch.dataset.color = color
+    swatch.style.backgroundColor = color
+    swatch.title = color.toUpperCase()
+    swatch.setAttribute('aria-label',color.toUpperCase())
+    swatch.addEventListener('click',() => {
+      document.querySelector('#ma-color-'+period).value = color
+      updateMaColorButton(period)
+      palette.hidden = true
+      colorButton.setAttribute('aria-expanded','false')
+      colorButton.focus()
+    })
+    palette.append(swatch)
+  }
+}
+function updateMaColorButton(period) {
+  const color = document.querySelector('#ma-color-'+period).value
+  const button = document.querySelector('#ma-color-button-'+period)
+  button.style.borderLeft = '18px solid '+color
+  button.title = color.toUpperCase()
+  for (const swatch of document.querySelector('#ma-palette-'+period).children) {
+    swatch.setAttribute('aria-pressed',String(swatch.dataset.color === color.toLowerCase()))
+  }
 }
 document.querySelector('#ma-cancel').addEventListener('click',() => maDialog.close())
 document.querySelector('#ma-settings-form').addEventListener('submit',event => {
