@@ -1,4 +1,4 @@
-# 1시간봉 신규 Order Block 텔레그램 알림
+# 1시간봉·4시간봉·일봉 신규 Order Block 텔레그램 알림
 
 Render Web Service의 Environment에 직접 입력하세요. 토큰을 GitHub에 올리지 마세요.
 
@@ -9,6 +9,7 @@ Render Web Service의 Environment에 직접 입력하세요. 토큰을 GitHub에
 | TELEGRAM_CHAT_ID | 알림을 받을 chat.id |
 | OB_ALERT_SYMBOLS | 기본값 BTCUSDT,ETHUSDT,SOLUSDT,ADAUSDT,NEARUSDT,005930.KS,066570.KS |
 | OB_ALERT_POLL_SECONDS | 기본 60초, 최소 30초 |
+| OB_ALERT_INTERVALS | 기본 1h,4h,1d (쉼표로 구분) |
 | OB_ALERT_SWING_LENGTH | 기본 10 |
 | OB_ALERT_MAX_ATR_MULT | 기본 3.5 |
 | OB_ALERT_INVALIDATION | Wick 또는 Close, 기본 Wick |
@@ -20,14 +21,16 @@ Save and deploy 후 /healthz의 telegramAlerts에서 enabled/configured,
 lastCheck, lastSent, errors를 확인하세요. 이 응답에는 토큰·채팅 ID가 포함되지 않습니다.
 이 프로그램은 시작 시 테스트 메시지나 과거 OB 목록을 전송하지 않습니다.
 
-브라우저를 닫아도 서버가 1시간봉을 감시합니다. 화면에서 선택한 종목과 관계없이
+브라우저를 닫아도 서버가 1시간봉·4시간봉·일봉을 각각 감시합니다. 화면에서 선택한 종목과 관계없이
 OB_ALERT_SYMBOLS의 모든 종목을 검사합니다. 빈 값이면 기본 7개 종목입니다.
 알림 대상은 실제 생성된 원본 OB입니다. 기존 OB 병합·재표시를 새 OB로 취급하지 않습니다.
-1시간봉이 확정된 후 계산하며 상·하방 모두 알립니다. 주식은 지연 시세로 늦게 도착합니다.
+각 시간봉이 확정된 후 계산하며 상·하방 모두 알립니다. 메시지에는 발생한 시간봉을 표시합니다.
+주식은 지연 시세로 늦게 도착합니다. 일봉은 암호화폐 UTC 기준, 국내 주식 KST 정규장 기준입니다.
 브라우저 팝업의 설정은 개인 화면용이고 서버 알림은 위 환경변수로 설정합니다.
 
-종목을 처음 확인한 시점의 마지막 확정봉을 기준으로 잡고 그 이후 발생한 OB부터 전송합니다.
-종목·발생봉·방향별로 전송 기록을 저장하며, 실패한 전송은 다음 검사 때 재시도합니다.
+종목과 시간봉을 처음 확인한 시점의 마지막 확정봉을 기준으로 잡고 그 이후 발생한 OB부터 전송합니다.
+종목·시간봉·발생봉·방향별로 전송 기록을 저장하며, 실패한 전송은 다음 검사 때 재시도합니다.
+기존 1시간봉 상태 파일은 자동으로 이어받으며 새로 추가된 4시간봉·일봉은 첫 검사에서 기준을 잡습니다.
 Telegram 전송 성공 직후 프로세스가 종료되는 극히 짧은 구간에는 중복 가능성이 있습니다.
 정확히 한 번 전송을 보장하는 구조는 아닙니다.
 
