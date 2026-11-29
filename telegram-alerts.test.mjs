@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {createMonitor,newOrderBlockEvents,formatAlert,sendTelegram} from './telegram-alerts.mjs';
+const hour=3600000;
+const rows=Array.from({length:25},(_,i)=>({time:i*hour,closeTime:(i+1)*hour-1,open:9,close:10,high:12,low:i===0?5:6,volume:i+1}));
+rows[10].high=20;Object.assign(rows[21],{open:10,close:21,high:22,low:7});
+assert.equal(newOrderBlockEvents(rows,21*hour).length,0);
+const events=newOrderBlockEvents(rows,22*hour);assert.equal(events.length,1);
+assert.equal(events[0].formedAt,21*hour);assert.equal(events[0].obVolume,63);
+assert(formatAlert('005930.KS',events[0]).includes('삼성전자'));
+let clock=21*hour,stored={},sends=0,fail=true;
+const env={TELEGRAM_ALERTS_ENABLED:'true',TELEGRAM_BOT_TOKEN:'TEST_ONLY',TELEGRAM_CHAT_ID:'TEST_CHAT',OB_ALERT_SYMBOLS:'005930.KS',OB_ALERT_STOCK_DELAY_SECONDS:'0'};
+const requests=[];
+const options={env,now:()=>clock,stockBars:async()=>rows,loadState:async()=>structuredClone(stored),saveState:async state=>{stored=structuredClone(state);},log:()=>{},request:async(url,options)=>{
+  requests.push(JSON.parse(options.body));sends++;
+  return {ok:!fail,status:fail?500:200,json:async()=>({ok:!fail})};
+}};
+const monitor=createMonitor(options);
+await monitor.tick();assert.equal(sends,0,'Initial baseline must not send historical OBs');
+clock=22*hour;await monitor.tick();assert.equal(sends,1);assert(monitor.status.errors['005930.KS']);
+assert.equal(stored['005930.KS'].last,20*hour,'Failed delivery must not advance checkpoint');
+fail=false;await monitor.tick();assert.equal(sends,2);assert.equal(requests[1].chat_id,'TEST_CHAT');assert(requests[1].text.includes('1시간봉 신규'));
+await monitor.tick();assert.equal(sends,2,'Same closed candle must not resend');
+const restarted=createMonitor(options);await restarted.tick();assert.equal(sends,2,'Saved cursor must survive restart');
+clock=23*hour;await Promise.all([monitor.tick(),monitor.tick()]);assert.equal(sends,2,'Existing zone must not count as new');
+assert(!JSON.stringify(monitor.status).includes('TEST_ONLY'));
+const disabled=createMonitor({...options,env:{}});await disabled.tick();assert.equal(sends,2);
+await assert.rejects(()=>sendTelegram('test','chat','text',async()=>({ok:false,status:403,json:async()=>({ok:false})})));
+console.log('Passed shared OB event detection, startup baseline, failed-send retry, duplicate suppression, restart, concurrency, disabled mode and secret-free status. No real Telegram messages sent.');
