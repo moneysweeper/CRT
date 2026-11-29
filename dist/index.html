@@ -129,7 +129,7 @@ a{color:inherit}
 <label><input id="rsi-toggle" type="checkbox" checked>RSI</label>
 <label><input id="cci-toggle" type="checkbox" checked>CCI</label>
 <label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="클릭하여 Fibonacci 설정">Fibonacci</span></label>
-<label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked>RSI (KO)</label>
+<label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked><span id="rsi-ko-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="rsi-ko-settings" title="클릭하여 RSI (KO) 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">RSI (KO)</span></label>
 </div>
 
 <div class="chart-panel-tabs"><button id="right-chart-toggle" type="button" aria-expanded="true" aria-controls="right-chart">오른쪽 차트 숨기기</button></div>
@@ -205,6 +205,11 @@ a{color:inherit}
 <div class="ma-actions"><button type="button" id="ob-cancel">취소</button><button type="submit">적용</button></div>
 </form>
 </dialog>
+<dialog class="ma-dialog" id="rsi-ko-settings" aria-labelledby="rsi-ko-settings-title">
+<h2 id="rsi-ko-settings-title">RSI (KO) 설정</h2>
+<form id="rsi-ko-settings-form"><div id="rsi-ko-fields"></div>
+<div class="ma-actions"><button type="button" id="rsi-ko-cancel">취소</button><button type="submit">적용</button></div>
+</form></dialog>
 <script src="order-block.js"></script>
 <script src="oscillators.js"></script>
 <script src="cci.js"></script>
@@ -231,6 +236,14 @@ const preferenceNumber = (min,max,integer=false) => value => typeof value === 'n
 const preferenceChoice = choices => value => choices.includes(value)
 const preferenceBoolean = value => typeof value === 'boolean'
 const indicatorPreferences = {
+  'rsi-ko':{settings:optimizedRsiSettings,validate:{
+    length:preferenceNumber(2,100,true),source:preferenceChoice(['close','open','high','low','hlc3','hl2','ohlc4']),
+    highPivotLength:preferenceNumber(2,100,true),lowPivotLength:preferenceNumber(2,100,true),
+    bandwidth:preferenceNumber(0.1,10),bins:preferenceNumber(10,200,true),threshold:preferenceNumber(0.01,0.99),
+    cooldown:preferenceNumber(0,100,true),sampleLimit:preferenceNumber(10,300,true),
+    bullColor:validPreferenceColor,bearColor:validPreferenceColor,backgroundColor:validPreferenceColor,textColor:validPreferenceColor,
+    showLabels:preferenceBoolean,showDashboard:preferenceBoolean
+  }},
   'order-block':{settings:orderBlockSettings,validate:{
     bullColor:validPreferenceColor,bearColor:validPreferenceColor,
     textColor:value => typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value),
@@ -1109,6 +1122,94 @@ document.querySelector('#ob-settings-form').addEventListener('submit',event => {
   }
   saveIndicatorPreferences('order-block')
   obDialog.close()
+  load(true)
+})
+const koDialog = document.querySelector('#rsi-ko-settings')
+const koFields = {}
+const koColors = []
+const koFieldContainer = document.querySelector('#rsi-ko-fields')
+for (const [key,label] of [['bullColor','상승 신호 색상'],['bearColor','하락 신호 색상'],['backgroundColor','정보창 배경색'],['textColor','텍스트 색상']]) {
+  const row = document.createElement('div')
+  row.className = 'fib-field'
+  const caption = document.createElement('span')
+  caption.textContent = label
+  const input = document.createElement('input')
+  input.type = 'hidden'
+  koFields[key] = input
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('aria-label',label+' 선택')
+  const palette = document.createElement('div')
+  palette.className = 'ma-palette'
+  palette.id = 'ko-palette-'+key
+  palette.hidden = true
+  palette.setAttribute('aria-label',label+' 팔레트')
+  button.setAttribute('aria-controls',palette.id)
+  button.setAttribute('aria-expanded','false')
+  const update = () => {
+    button.textContent = '색상 선택 '+input.value.toUpperCase()
+    button.style.borderLeft = '18px solid '+input.value
+    for (const swatch of palette.children) swatch.setAttribute('aria-pressed',String(swatch.dataset.color === input.value.toLowerCase()))
+  }
+  for (const color of fibonacciPaletteColors) {
+    const swatch = document.createElement('button')
+    swatch.type = 'button'
+    swatch.dataset.color = color
+    swatch.style.backgroundColor = color
+    positionPaletteSwatch(swatch,palette.children.length)
+    swatch.title = color.toUpperCase()
+    swatch.setAttribute('aria-label',color.toUpperCase())
+    swatch.addEventListener('click',() => {
+      input.value = color; update(); palette.hidden = true
+      button.setAttribute('aria-expanded','false'); button.focus()
+    })
+    palette.append(swatch)
+  }
+  button.addEventListener('click',() => {
+    palette.hidden = !palette.hidden
+    button.setAttribute('aria-expanded',String(!palette.hidden))
+  })
+  row.append(caption,input,button)
+  koFieldContainer.append(row,palette)
+  koColors.push({update,palette,button})
+}
+const koDefinitions = [
+  ['length','RSI 기간',2,100,1],['highPivotLength','고점 피벗 길이',2,100,1],['lowPivotLength','저점 피벗 길이',2,100,1],
+  ['bandwidth','KDE 대역폭',0.1,10,'any'],['bins','KDE 구간 수',10,200,1],
+  ['threshold','활성 임계값 (0.01~0.99)',0.01,0.99,0.01],['cooldown','라벨 간격 (봉)',0,100,1],['sampleLimit','피벗 표본 제한',10,300,1]
+]
+for (const [key,label,min,max,step] of koDefinitions) {
+  const row = document.createElement('label');row.className = 'fib-field'
+  const input = document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.required=true
+  row.append(label,input);koFields[key]=input;koFieldContainer.append(row)
+}
+const koSourceRow = document.createElement('label');koSourceRow.className='fib-field'
+const koSource = document.createElement('select')
+for (const [value,label] of [['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]) {
+  const option = document.createElement('option');option.value=value;option.textContent=label;koSource.append(option)
+}
+koSourceRow.append('RSI 가격 기준',koSource);koFields.source=koSource;koFieldContainer.append(koSourceRow)
+for (const [key,label] of [['showLabels','신호 라벨 표시'],['showDashboard','정보창 표시']]) {
+  const row=document.createElement('label');row.className='fib-field'
+  const input=document.createElement('input');input.type='checkbox';koFields[key]=input;row.append(label,input);koFieldContainer.append(row)
+}
+function openKoSettings() {
+  for (const [key,input] of Object.entries(koFields)) {
+    if (input.type === 'checkbox') input.checked=optimizedRsiSettings[key]
+    else input.value=optimizedRsiSettings[key]
+  }
+  for (const color of koColors) {color.update();color.palette.hidden=true;color.button.setAttribute('aria-expanded','false')}
+  koDialog.showModal()
+}
+const koTrigger=document.querySelector('#rsi-ko-settings-trigger')
+koTrigger.addEventListener('click',event=>{event.preventDefault();openKoSettings()})
+koTrigger.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openKoSettings()}})
+document.querySelector('#rsi-ko-cancel').addEventListener('click',()=>koDialog.close())
+document.querySelector('#rsi-ko-settings-form').addEventListener('submit',event=>{
+  event.preventDefault()
+  for(const [key,input] of Object.entries(koFields))optimizedRsiSettings[key]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value
+  saveIndicatorPreferences('rsi-ko')
+  koDialog.close()
   load(true)
 })
 const maDialog = document.querySelector('#ma-settings')
