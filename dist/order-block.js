@@ -156,9 +156,9 @@ function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume
     const splitTime = zone.start+(endTime-zone.start)/3
     const split = x(splitTime)
     if (orderBlockSettings.volumetricInfo && volume > 0) {
-      ctx.fillStyle = '#08998180'
+      ctx.fillStyle = orderBlockSettings.bullColor+'80'
       ctx.fillRect(start,top,x(Math.ceil(zone.start+(splitTime-zone.start)*zone.topVolume/volume))-start,height/2)
-      ctx.fillStyle = '#f2364680'
+      ctx.fillStyle = orderBlockSettings.bearColor+'80'
       ctx.fillRect(start,middle,x(Math.ceil(zone.start+(splitTime-zone.start)*zone.bottomVolume/volume))-start,height/2)
     }
     ctx.strokeStyle = orderBlockSettings.textColor
