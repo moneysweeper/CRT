@@ -6,6 +6,6 @@
   "engines": {"node": ">=20"},
   "scripts": {
     "start": "node server.mjs",
-    "test": "node order-block.test.mjs"
+    "test": "node order-block.test.mjs && node telegram-alerts.test.mjs"
   }
 }
