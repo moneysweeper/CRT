@@ -1,4 +1,5 @@
 const rsiSettings = {length:14,source:'close',lower:30,upper:70,width:1.4,bullColor:'#c52636',bearColor:'#2962ff',bullFill:'#ffe4e6',bearFill:'#dbeafe',upperFill:'#fda4af',lowerFill:'#93c5fd',showFill:true}
+const macdSettings = {fastLength:12,slowLength:26,signalLength:9,source:'close',maType:'EMA',signalType:'EMA',width:1.4,signalWidth:1.4,bullColor:'#c52636',bearColor:'#2962ff',signalColor:'#000000',positiveHistogram:'#76c8b9',negativeHistogram:'#f1a1a6',bullFill:'#ffe4e6',bearFill:'#dbeafe',showFill:true,showHistogram:true}
 function indicatorPrice(row,source) {
   return source === 'hlc3' ? (row.high+row.low+row.close)/3 : source === 'hl2' ? (row.high+row.low)/2 : source === 'ohlc4' ? (row.open+row.high+row.low+row.close)/4 : row[source]
 }
@@ -40,12 +41,23 @@ function relativeStrength(closes, length) {
   })
 }
 
+function oscillatorAverage(values,length,type) {
+  if (type === 'EMA') return exponentialAverage(values,length)
+  const window=[]
+  let sum=0
+  return values.map(value=>{
+    if(value===null)return null
+    window.push(value);sum+=value
+    if(window.length>length)sum-=window.shift()
+    return window.length===length?sum/length:null
+  })
+}
 function calculateOscillators(history, visibleCount) {
-  const closes = history.map(row => row.close)
-  const fast = exponentialAverage(closes,12)
-  const slow = exponentialAverage(closes,26)
-  const macd = slow.map((value,index) => value === null ? null : fast[index]-value)
-  const signal = exponentialAverage(macd,9)
+  const closes = history.map(row => indicatorPrice(row,macdSettings.source))
+  const fast = oscillatorAverage(closes,macdSettings.fastLength,macdSettings.maType)
+  const slow = oscillatorAverage(closes,macdSettings.slowLength,macdSettings.maType)
+  const macd = slow.map((value,index) => value === null || fast[index] === null ? null : fast[index]-value)
+  const signal = oscillatorAverage(macd,macdSettings.signalLength,macdSettings.signalType)
   const rsi = relativeStrength(history.map(row=>indicatorPrice(row,rsiSettings.source)),rsiSettings.length)
   return macd.map((value,index) => ({
     macd:value, signal:signal[index], rsi:rsi[index],
@@ -53,9 +65,9 @@ function calculateOscillators(history, visibleCount) {
   })).slice(-visibleCount)
 }
 
-function strokeOscillator(ctx, values, x, y, color, key) {
+function strokeOscillator(ctx, values, x, y, color, key,width=1.4) {
   ctx.strokeStyle = color
-  ctx.lineWidth = 1.4
+  ctx.lineWidth = width
   ctx.beginPath()
   let connected = false
   values.forEach((value,index) => {
@@ -133,10 +145,11 @@ function fillRsiArea(ctx, values, x, y, left, right) {
 }
 
 function fillMacdArea(ctx, values, x, y, top, bottom) {
+  if (!macdSettings.showFill) return
   const start = values.findIndex(value => value.signal !== null)
   const end = values.length-1
   if (start < 0 || start === end) return
-  for (const [edge,color] of [[top,'#ffe4e6'],[bottom,'#dbeafe']]) {
+  for (const [edge,color] of [[top,macdSettings.bullFill],[bottom,macdSettings.bearFill]]) {
     ctx.save()
     ctx.beginPath()
     ctx.moveTo(x(start),edge)
@@ -172,13 +185,14 @@ function drawOscillators(panel) {
   const high = Math.max(0,...macdValues)
   const padding = (high-low)*0.08 || 0.001
   const panes = [
-    {title:'MACD (12, 26, 9)', min:low-padding, max:high+padding, guides:[0],
-      lines:[['macd',null,'MACD'],['signal','#000','시그널'],['histogram',null,'히스토그램']]},
+    {title:'MACD ('+[macdSettings.fastLength,macdSettings.slowLength,macdSettings.signalLength].join(', ')+')', min:low-padding, max:high+padding, guides:[0],
+      lines:[['macd',null,'MACD'],['signal',macdSettings.signalColor,'시그널'],['histogram',null,'히스토그램']]},
     {title:'RSI ('+rsiSettings.length+')', min:0, max:100, guides:[rsiSettings.lower,50,rsiSettings.upper],lines:[['rsi',null,'RSI']]}
   ]
 
   oscillatorCanvases.forEach((canvas,paneIndex) => {
-    canvas.hidden = paneIndex === 1 && !rsiToggle.checked
+    canvas.hidden = paneIndex === 0 ? (typeof macdToggle !== 'undefined' && !macdToggle.checked) : !rsiToggle.checked
+    canvas.setAttribute('aria-label',panes[paneIndex].title)
     if (canvas.hidden) return
     const width = canvas.clientWidth
     const height = canvas.clientHeight
@@ -219,20 +233,20 @@ function drawOscillators(panel) {
       }
     }
     ctx.setLineDash([])
-    if (!isRsi) {
+    if (!isRsi && macdSettings.showHistogram) {
       const barWidth = Math.max(1,Math.min(15,plot.step*0.7))
       const baseline = y(0)
       oscillators.forEach(({histogram},i) => {
         if (histogram === null || histogram === 0) return
         const level = y(histogram)
-        ctx.fillStyle = histogram >= 0 ? '#76c8b9' : '#f1a1a6'
+        ctx.fillStyle = histogram >= 0 ? macdSettings.positiveHistogram : macdSettings.negativeHistogram
         ctx.fillRect(x(i)-barWidth/2,Math.min(baseline,level),barWidth,Math.abs(baseline-level))
       })
     }
     for (const [key,color] of pane.lines) {
-      if (key === 'macd') strokeComparedOscillator(ctx,oscillators,x,y,key,row => row.signal)
+      if (key === 'macd') strokeComparedOscillator(ctx,oscillators,x,y,key,row => row.signal,macdSettings)
       else if (key === 'rsi') strokeComparedOscillator(ctx,oscillators,x,y,key,() => 50,rsiSettings)
-      else if (color) strokeOscillator(ctx,oscillators,x,y,color,key)
+      else if (color) strokeOscillator(ctx,oscillators,x,y,color,key,macdSettings.signalWidth)
     }
     if (hover !== null) {
       ctx.strokeStyle = '#818794'
@@ -250,10 +264,10 @@ function drawOscillators(panel) {
       ]
       : [
         [pane.title+' ','#506075'],
-        [format(current.macd),current.macd === null || current.signal === null ? '#506075' : current.macd > current.signal ? '#c52636' : '#2962ff'],
-        ['   시그널 '+format(current.signal),'#000'],
+        [format(current.macd),current.macd === null || current.signal === null ? '#506075' : current.macd > current.signal ? macdSettings.bullColor : macdSettings.bearColor],
+        ['   시그널 '+format(current.signal),macdSettings.signalColor],
         ['   히스토그램 ','#506075'],
-        [format(current.histogram),current.histogram === null ? '#506075' : current.histogram >= 0 ? '#76c8b9' : '#f1a1a6']
+        [format(current.histogram),current.histogram === null ? '#506075' : current.histogram >= 0 ? macdSettings.positiveHistogram : macdSettings.negativeHistogram]
       ]
     const textWidth = fragments.reduce((sum,[text]) => sum+ctx.measureText(text).width,0)
     ctx.save()
