@@ -6,6 +6,16 @@ const settingSelect=(key,label,choices)=>({key,label,type:'select',choices})
 const settingPriceChoices=[['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]
 const oscillatorColorFields=[settingColor('bullColor','상승 지표선 색상'),settingColor('bearColor','하락 지표선 색상'),settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),settingColor('upperFill','상단 초과 영역 색상'),settingColor('lowerFill','하단 미만 영역 색상')]
 const additionalSettingsPanels={
+  macd:{title:'MACD 설정',settings:macdSettings,fields:[
+    settingColor('bullColor','MACD 상승 색상'),settingColor('bearColor','MACD 하락 색상'),settingColor('signalColor','시그널 색상'),
+    settingColor('positiveHistogram','양수 히스토그램 색상'),settingColor('negativeHistogram','음수 히스토그램 색상'),
+    settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),
+    settingNumber('fastLength','단기 기간',1,200),settingNumber('slowLength','장기 기간',1,200),settingNumber('signalLength','시그널 기간',1,200),
+    settingSelect('source','가격 기준',settingPriceChoices),settingSelect('maType','MACD 평균 방식',[['EMA','EMA'],['SMA','SMA']]),
+    settingSelect('signalType','시그널 평균 방식',[['EMA','EMA'],['SMA','SMA']]),
+    settingNumber('width','MACD 선 굵기 (px)',0.5,8,0.1),settingNumber('signalWidth','시그널 굵기 (px)',0.5,8,0.1),
+    settingBoolean('showFill','두 선 사이 영역 채우기'),settingBoolean('showHistogram','히스토그램 표시')
+  ]},
   rsi:{title:'RSI 설정',settings:rsiSettings,fields:[
     ...oscillatorColorFields,settingNumber('length','RSI 기간',2,200),settingSelect('source','가격 기준',settingPriceChoices),
     settingNumber('lower','하단 기준선',1,49),settingNumber('upper','상단 기준선',51,99),
@@ -34,6 +44,8 @@ const additionalSettingsPanels={
 }
 function initializeAdditionalSettingsPanels() {
   for(const [name,definition] of Object.entries(additionalSettingsPanels)) {
+    const trigger=document.querySelector('[data-settings-panel="'+name+'"]')
+    if(!trigger)continue
     const dialog=document.createElement('dialog');dialog.className='ma-dialog';dialog.id='settings-'+name
     const title=document.createElement('h2');title.id=dialog.id+'-title';title.textContent=definition.title;dialog.setAttribute('aria-labelledby',title.id)
     const form=document.createElement('form'),inputs={},colors=[]
@@ -56,7 +68,7 @@ function initializeAdditionalSettingsPanels() {
     }
     const actions=document.createElement('div');actions.className='ma-actions';const cancel=document.createElement('button');cancel.type='button';cancel.textContent='취소';cancel.addEventListener('click',()=>dialog.close());const apply=document.createElement('button');apply.type='submit';apply.textContent='적용';actions.append(cancel,apply);form.append(actions);dialog.append(title,form);document.body.append(dialog)
     const open=()=>{for(const field of definition.fields){const input=inputs[field.key],value=definition.settings[field.key];if(field.type==='boolean')input.checked=value;else input.value=field.type==='color'?value.slice(0,7):value}for(const color of colors){color.update();color.palette.hidden=true;color.button.setAttribute('aria-expanded','false')}dialog.showModal()}
-    const trigger=document.querySelector('[data-settings-panel="'+name+'"]');trigger.style.cursor='pointer';trigger.style.borderBottom='1px dotted var(--muted)';trigger.setAttribute('aria-controls',dialog.id);trigger.addEventListener('click',event=>{event.preventDefault();open()});trigger.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}})
+    trigger.style.cursor='pointer';trigger.style.borderBottom='1px dotted var(--muted)';trigger.setAttribute('aria-controls',dialog.id);trigger.addEventListener('click',event=>{event.preventDefault();open()});trigger.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}})
     form.addEventListener('submit',event=>{event.preventDefault();for(const field of definition.fields){const input=inputs[field.key];definition.settings[field.key]=field.type==='boolean'?input.checked:field.type==='number'?input.valueAsNumber:field.key==='textColor'?input.value+(definition.settings.textColor.slice(7)||'80'):input.value}saveIndicatorPreferences(name);dialog.close();load(true)})
   }
 }
