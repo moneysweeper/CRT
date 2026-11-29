@@ -104,7 +104,7 @@ a{color:inherit}
 <div class="controls">
 <div class="symbols" role="group" aria-label="종목">
 <button data-coin="BTC" aria-pressed="true">BTC/USDT</button><button data-coin="ETH" aria-pressed="false">ETH/USDT</button><button data-coin="SOL" aria-pressed="false">SOL/USDT</button><button data-coin="ADA" aria-pressed="false">ADA/USDT</button><button data-coin="NEAR" aria-pressed="false">NEAR/USDT</button>
-<button type="button" data-stock="005930.KS" title="삼성전자 · Yahoo Finance 차트 새 탭에서 열기" aria-label="삼성전자 Yahoo Finance 차트 새 탭에서 열기">삼성전자 ↗</button><button type="button" data-stock="066570.KS" title="LG전자 · Yahoo Finance 차트 새 탭에서 열기" aria-label="LG전자 Yahoo Finance 차트 새 탭에서 열기">LG전자 ↗</button>
+<button type="button" data-coin="005930.KS" aria-pressed="false">삼성전자</button><button type="button" data-coin="066570.KS" aria-pressed="false">LG전자</button>
 </div>
 <div class="chart-settings">
 <label>왼쪽 봉 개수 <input id="left-candle-count" type="number" min="2" max="500" step="1" value="100"></label>
@@ -151,7 +151,7 @@ a{color:inherit}
 <canvas class="oscillator" role="img" aria-label="오른쪽 차트 RSI (14)"></canvas></article>
 </div>
 <footer>
-<span><a href="https://developers.binance.com/en/docs/products/spot/rest-api" target="_blank" rel="noopener">Binance 현물</a> · USDT · 3초마다 자동 갱신</span>
+<span id="data-source"><a href="https://developers.binance.com/en/docs/products/spot/rest-api" target="_blank" rel="noopener">Binance 현물</a> · USDT · 3초마다 자동 갱신</span>
 <span>마지막 업데이트 <time id="updated">—</time> (KST)</span>
 <span id="status" role="status"></span>
 <button id="refresh">새로고침</button>
@@ -281,10 +281,12 @@ function updateCountdown() {
   for (const {rows,nextCandle} of panels) {
     const latest = rows.at(-1)
     nextCandle.hidden = !latest
-    if (latest) nextCandle.textContent = ' · 다음 봉 '+formatCountdown(latest.closeTime+1-now)
+    if (latest) nextCandle.textContent = isStock(coin) && latest.closeTime < now ? ' · 장 종료 / 지연 시세' : ' · 다음 봉 '+formatCountdown(latest.closeTime+1-now)
   }
 }
 let coin = 'BTC'
+const stockNames = {'005930.KS':'삼성전자','066570.KS':'LG전자'}
+function isStock(symbol) {return Object.hasOwn(stockNames,symbol)}
 let activeRequest
 let lastUpdated = 0
 let displayedCandleCount = Number(leftCandleCount.defaultValue)
@@ -477,7 +479,7 @@ function draw(panel) {
   if (showPriceLabels) ctx.fillRect(plot.right,0,1,volumeBottom)
   if (showVolume) {
     ctx.fillStyle = palette.label
-    ctx.fillText('거래량 ('+coin+')',plot.left,volumeTop-6)
+    ctx.fillText('거래량 ('+(isStock(coin)?'주':coin)+')',plot.left,volumeTop-6)
     if (showPriceLabels) {
       ctx.fillText(formatVolume(maxVolume),plot.right+7,volumeTop+4,width-plot.right-10)
     } else {
@@ -592,6 +594,17 @@ function displayReference(panel, previous) {
 }
 
 async function fetchCandles(symbol, interval, signal, range = {}, allowEmpty = false) {
+  if (isStock(symbol)) {
+    const base = location.protocol === 'file:' ? 'http://127.0.0.1:8080' : ''
+    const query = new URLSearchParams({symbol,interval,limit:'100',...range})
+    let response
+    try {response = await fetch(base+'/api/stocks?'+query,{signal,cache:'no-store'})}
+    catch (error) {if (error.name === 'AbortError') throw error;throw Error('주식 연결에는 start-local.cmd 실행 후 http://127.0.0.1:8080 접속이 필요합니다.')}
+    if (!response.ok) throw Error('주식 데이터 연결 실패 · 로컬 서버와 데이터 제공처를 확인하세요.')
+    const rows = await response.json()
+    if (!Array.isArray(rows) || (!rows.length && !allowEmpty)) throw Error('제공 범위 내 주식 봉 데이터가 없습니다.')
+    return rows
+  }
   const query = new URLSearchParams({symbol,interval,limit:'100',...range})
   const response = await fetch('https://data-api.binance.vision/api/v3/klines?'+query,{
     signal, cache:'no-store'
@@ -668,6 +681,9 @@ async function load(reset = false) {
   activeRequest = request
   const timeout = setTimeout(() => request.abort(),12000)
   const selected = coin
+  document.querySelector('#data-source').textContent = isStock(selected)
+    ? 'Yahoo Finance · KRW · 지연 시세 · 30초 캐시 · 과거 분봉 제공 범위 제한'
+    : 'Binance 현물 · USDT · 3초마다 자동 갱신'
   const intervals = pairs[Number(menu.value)]
   const candleCount = displayedCandleCount
   const warmup = Math.max(indicatorWarmup,fibonacciSettings.swingRange-1)
@@ -681,7 +697,7 @@ async function load(reset = false) {
     renderDaily([])
     panels.forEach((panel,index) => {
       panel.interval = intervals[index]
-      panel.title.textContent = selected+'/USDT · '+labels[panel.interval]
+      panel.title.textContent = (isStock(selected)?stockNames[selected]+' · KRW':selected+'/USDT')+' · '+labels[panel.interval]
       panel.canvas.setAttribute('aria-label',panel.title.textContent+' 캔들 차트. 방향키로 봉을 확인하세요.')
       panel.rows = []
       panel.oscillators = []
@@ -704,7 +720,7 @@ async function load(reset = false) {
     })
     updateCountdown()
   }
-  const symbol = selected+'USDT'
+  const symbol = isStock(selected) ? selected : selected+'USDT'
   const dailyRequest = intervals[0] === '1d' ? Promise.resolve() : fetchCandles(symbol,'1d',request.signal,{limit:'80'})
     .catch(() => [])
     .then(rows => {
@@ -769,10 +785,10 @@ async function load(reset = false) {
         status.textContent = '지표 데이터 조회 실패 · 자동으로 다시 시도합니다.'
       }
     }
-  } catch {
+  } catch (error) {
     if (activeRequest !== request) return
     request.abort()
-    status.textContent = '시세 연결 실패 · 자동으로 다시 시도합니다.'
+    status.textContent = isStock(selected) ? (error.message || '주식 시세 연결 실패') : '시세 연결 실패 · 자동으로 다시 시도합니다.'
     panels.filter(panel => !panel.rows.length).forEach(panel => {
       panel.message = '캔들을 불러오지 못했습니다.'
       draw(panel)
@@ -1069,9 +1085,6 @@ for (const panel of panels) {
     draw(panel)
   })
 }
-document.querySelectorAll('[data-stock]').forEach(button => button.addEventListener('click',() => {
-  window.open('https://finance.yahoo.com/chart/'+encodeURIComponent(button.dataset.stock)+'/','_blank','noopener,noreferrer')
-}))
 buttons.forEach(button => button.addEventListener('click',() => {
   if (coin === button.dataset.coin) return
   coin = button.dataset.coin
