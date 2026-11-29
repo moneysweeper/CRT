@@ -104,6 +104,7 @@ a{color:inherit}
 <div class="controls">
 <div class="symbols" role="group" aria-label="종목">
 <button data-coin="BTC" aria-pressed="true">BTC/USDT</button><button data-coin="ETH" aria-pressed="false">ETH/USDT</button><button data-coin="SOL" aria-pressed="false">SOL/USDT</button><button data-coin="ADA" aria-pressed="false">ADA/USDT</button><button data-coin="NEAR" aria-pressed="false">NEAR/USDT</button>
+<button type="button" data-stock="005930.KS" title="삼성전자 · Yahoo Finance 차트 새 탭에서 열기" aria-label="삼성전자 Yahoo Finance 차트 새 탭에서 열기">삼성전자 ↗</button><button type="button" data-stock="066570.KS" title="LG전자 · Yahoo Finance 차트 새 탭에서 열기" aria-label="LG전자 Yahoo Finance 차트 새 탭에서 열기">LG전자 ↗</button>
 </div>
 <div class="chart-settings">
 <label>왼쪽 봉 개수 <input id="left-candle-count" type="number" min="2" max="500" step="1" value="100"></label>
@@ -1068,6 +1069,9 @@ for (const panel of panels) {
     draw(panel)
   })
 }
+document.querySelectorAll('[data-stock]').forEach(button => button.addEventListener('click',() => {
+  window.open('https://finance.yahoo.com/chart/'+encodeURIComponent(button.dataset.stock)+'/','_blank','noopener,noreferrer')
+}))
 buttons.forEach(button => button.addEventListener('click',() => {
   if (coin === button.dataset.coin) return
   coin = button.dataset.coin
