@@ -125,6 +125,7 @@ a{color:inherit}
 <label><input id="extended-order-block" type="checkbox"><span data-settings-panel="extended-ob" role="button" tabindex="0" aria-haspopup="dialog">Order Block 확장</span></label>
 <label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked><span data-settings-panel="ict" role="button" tabindex="0" aria-haspopup="dialog">ICT Concept</span></label>
 <label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
+<label><input id="macd-toggle" type="checkbox" checked><span data-settings-panel="macd" role="button" tabindex="0" aria-haspopup="dialog">MACD</span></label>
 <label><input id="rsi-toggle" type="checkbox" checked><span data-settings-panel="rsi" role="button" tabindex="0" aria-haspopup="dialog">RSI</span></label>
 <label><input id="cci-toggle" type="checkbox" checked><span data-settings-panel="cci" role="button" tabindex="0" aria-haspopup="dialog">CCI</span></label>
 <label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="클릭하여 Fibonacci 설정">Fibonacci</span></label>
@@ -294,13 +295,14 @@ const cciToggle = document.querySelector('#cci-toggle')
 const fibonacciToggle = document.querySelector('#fibonacci-toggle')
 const rsiOptToggle = document.querySelector('#rsi-opt-toggle')
 const rsiToggle = document.querySelector('#rsi-toggle')
+const macdToggle = document.querySelector('#macd-toggle')
 const chartExpand = document.querySelector('#chart-expand')
 const orderBlockToggle = document.querySelector('#order-block')
 const extendedOrderBlockToggle = document.querySelector('#extended-order-block')
 const indicatorVisibilityKey = 'crt-indicator-visibility-v1'
 const indicatorVisibilityToggles = {
   orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,
-  ict:ictToggle,vwap:vwapToggle,rsi:rsiToggle,cci:cciToggle,
+  ict:ictToggle,vwap:vwapToggle,macd:macdToggle,rsi:rsiToggle,cci:cciToggle,
   fibonacci:fibonacciToggle,optimizedRsi:rsiOptToggle
 }
 function restoreIndicatorVisibility() {
@@ -1382,6 +1384,7 @@ rsiOptToggle.addEventListener('change',() => {
   if (rsiOptToggle.checked) load()
 })
 rsiToggle.addEventListener('change',() => panels.forEach(drawOscillators))
+macdToggle.addEventListener('change',() => panels.forEach(drawOscillators))
 rightChartToggle.addEventListener('click',() => {
   const hidden = !rightChartPanel.hidden
   rightChartPanel.hidden = hidden
