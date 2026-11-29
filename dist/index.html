@@ -124,7 +124,7 @@ a{color:inherit}
 <label><input id="order-block" type="checkbox" checked>Order Block</label>
 <label><input id="extended-order-block" type="checkbox">Order Block 확장</label>
 <label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked>ICT Concept</label>
-<label><input id="vwap-toggle" type="checkbox" checked>VWAP</label>
+<label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
 <label><input id="rsi-toggle" type="checkbox" checked>RSI</label>
 <label><input id="cci-toggle" type="checkbox" checked>CCI</label>
 <label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="클릭하여 Fibonacci 설정">Fibonacci</span></label>
@@ -177,6 +177,17 @@ a{color:inherit}
 <div id="fib-line-palette" class="ma-palette" hidden aria-label="경계선 색상 벌집형 색상 팔레트"></div>
 <label class="fib-field">경계선 투명도 (%) <input id="fib-line-transparency" type="number" min="0" max="100" step="1" required></label>
 <div class="ma-actions"><button type="button" id="fib-cancel">취소</button><button type="submit">적용</button></div>
+</form>
+</dialog>
+<dialog class="ma-dialog" id="vwap-settings" aria-labelledby="vwap-settings-title">
+<h2 id="vwap-settings-title">VWAP 설정</h2>
+<form id="vwap-settings-form">
+<div class="fib-field"><span>지표선 색상</span><input id="vwap-color" type="hidden"><button id="vwap-color-menu" type="button" aria-expanded="false" aria-controls="vwap-palette">색상 선택</button></div>
+<div id="vwap-palette" class="ma-palette" hidden aria-label="VWAP 색상 팔레트"></div>
+<label class="fib-field">굵기 (px)<input id="vwap-width" type="number" min="0.5" max="8" step="0.5" required></label>
+<label class="fib-field">가격 기준<select id="vwap-source"><option value="hlc3">HLC3</option><option value="hl2">HL2</option><option value="ohlc4">OHLC4</option><option value="close">종가</option><option value="open">시가</option><option value="high">고가</option><option value="low">저가</option></select></label>
+<label class="fib-field">일일 초기화 시각 (UTC)<input id="vwap-session-hour" type="number" min="0" max="23" step="1" required></label>
+<div class="ma-actions"><button type="button" id="vwap-cancel">취소</button><button type="submit">적용</button></div>
 </form>
 </dialog>
 <script src="order-block.js"></script>
@@ -885,6 +896,61 @@ document.querySelector('#fibonacci-settings-form').addEventListener('submit',eve
   }
   fibonacciDialog.close()
   load()
+})
+const vwapDialog = document.querySelector('#vwap-settings')
+const vwapTrigger = document.querySelector('#vwap-settings-trigger')
+const vwapPalette = document.querySelector('#vwap-palette')
+const vwapColorMenu = document.querySelector('#vwap-color-menu')
+const vwapFields = {
+  color:document.querySelector('#vwap-color'),width:document.querySelector('#vwap-width'),
+  source:document.querySelector('#vwap-source'),sessionHour:document.querySelector('#vwap-session-hour')
+}
+function updateVwapColorMenu() {
+  const color = vwapFields.color.value
+  vwapColorMenu.textContent = '색상 선택 '+color.toUpperCase()
+  vwapColorMenu.style.borderLeft = '18px solid '+color
+  for (const swatch of vwapPalette.children) swatch.setAttribute('aria-pressed',String(swatch.dataset.color === color.toLowerCase()))
+}
+for (const color of fibonacciPaletteColors) {
+  const swatch = document.createElement('button')
+  swatch.type = 'button'
+  swatch.dataset.color = color
+  swatch.style.backgroundColor = color
+  positionPaletteSwatch(swatch,vwapPalette.children.length)
+  swatch.title = color.toUpperCase()
+  swatch.setAttribute('aria-label',color.toUpperCase())
+  swatch.addEventListener('click',() => {
+    vwapFields.color.value = color
+    updateVwapColorMenu()
+    vwapPalette.hidden = true
+    vwapColorMenu.setAttribute('aria-expanded','false')
+    vwapColorMenu.focus()
+  })
+  vwapPalette.append(swatch)
+}
+vwapColorMenu.addEventListener('click',() => {
+  vwapPalette.hidden = !vwapPalette.hidden
+  vwapColorMenu.setAttribute('aria-expanded',String(!vwapPalette.hidden))
+})
+function openVwapSettings() {
+  for (const [key,input] of Object.entries(vwapFields)) input.value = vwapSettings[key]
+  vwapPalette.hidden = true
+  vwapColorMenu.setAttribute('aria-expanded','false')
+  updateVwapColorMenu()
+  vwapDialog.showModal()
+}
+vwapTrigger.addEventListener('click',event => {event.preventDefault();openVwapSettings()})
+vwapTrigger.addEventListener('keydown',event => {
+  if (event.key === 'Enter' || event.key === ' ') {event.preventDefault();openVwapSettings()}
+})
+document.querySelector('#vwap-cancel').addEventListener('click',() => vwapDialog.close())
+document.querySelector('#vwap-settings-form').addEventListener('submit',event => {
+  event.preventDefault()
+  for (const [key,input] of Object.entries(vwapFields)) vwapSettings[key] = ['width','sessionHour'].includes(key) ? Number(input.value) : input.value
+  const panel = panels[0]
+  if (panel.rows.length && panel.fibonacciHistory) panel.vwap = calculateSessionVwap(panel.fibonacciHistory,panel.rows.length)
+  draw(panel)
+  vwapDialog.close()
 })
 const maDialog = document.querySelector('#ma-settings')
 const maRows = document.querySelector('#ma-settings-rows')
