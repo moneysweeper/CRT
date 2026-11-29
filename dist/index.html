@@ -287,6 +287,32 @@ const rsiToggle = document.querySelector('#rsi-toggle')
 const chartExpand = document.querySelector('#chart-expand')
 const orderBlockToggle = document.querySelector('#order-block')
 const extendedOrderBlockToggle = document.querySelector('#extended-order-block')
+const indicatorVisibilityKey = 'crt-indicator-visibility-v1'
+const indicatorVisibilityToggles = {
+  orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,
+  ict:ictToggle,vwap:vwapToggle,rsi:rsiToggle,cci:cciToggle,
+  fibonacci:fibonacciToggle,optimizedRsi:rsiOptToggle
+}
+function restoreIndicatorVisibility() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(indicatorVisibilityKey))
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return
+    for (const [key,toggle] of Object.entries(indicatorVisibilityToggles)) {
+      if (Object.hasOwn(saved,key) && typeof saved[key] === 'boolean') toggle.checked = saved[key]
+    }
+  } catch { /* Keep initial checkbox defaults if storage is unavailable. */ }
+}
+function saveIndicatorVisibility() {
+  try {
+    localStorage.setItem(indicatorVisibilityKey,JSON.stringify(Object.fromEntries(
+      Object.entries(indicatorVisibilityToggles).map(([key,toggle]) => [key,toggle.checked])
+    )))
+  } catch {
+    status.textContent = '브라우저 저장 공간에 접근할 수 없어 지표 선택을 저장하지 못했습니다.'
+  }
+}
+restoreIndicatorVisibility()
+for (const toggle of Object.values(indicatorVisibilityToggles)) toggle.addEventListener('change',saveIndicatorVisibility)
 const extendedOrderBlocks = new Map()
 const dailyValues = Object.fromEntries(['volume','open','high','low','close'].map(key =>
   [key,document.querySelector('#day-'+key)]
@@ -1358,10 +1384,6 @@ chartExpand.addEventListener('click',() => {
   chartExpand.setAttribute('aria-pressed',String(expanded))
   chartExpand.querySelector('.expand-icon').textContent = expanded ? '📊' : '🔍'
   document.querySelector('#chart-expand-label').textContent = expanded ? '전체지표' : '화면확대'
-  if (!expanded) {
-    rsiToggle.checked = true
-    cciToggle.checked = true
-  }
   requestAnimationFrame(() => panels.forEach(draw))
 })
 leftCandleCount.addEventListener('change',() => {
