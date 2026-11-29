@@ -73,8 +73,7 @@ button:hover,select:hover{border-color:var(--accent)}
 .fib-field input:not([type=checkbox]),.fib-field select{width:120px;min-height:32px;padding:4px;font:inherit}
 .grid{display:grid;grid-template-columns:minmax(0,var(--left-chart,1fr)) minmax(0,var(--right-chart,1fr));gap:0}
 .grid.single-chart{grid-template-columns:minmax(0,1fr)}
-.chart-panel-tabs{display:flex;justify-content:flex-end}
-#right-chart-toggle{font:12px/1.4 Inter,system-ui,sans-serif;padding:6px 12px;border:1px solid #bed2f2;border-bottom:0;border-radius:8px 8px 0 0;background:#e5efff;color:#31557f}
+#right-chart-toggle{flex:none;white-space:nowrap;border:1px solid #bed2f2;border-radius:5px;background:#e5efff;color:#31557f}
 #right-chart-toggle:hover{background:#d7e7ff}
 #right-chart-toggle[aria-expanded=false]{background:#f2effb;color:#594581;border-color:#c4b8ed}
 article[hidden]{display:none}
@@ -120,7 +119,7 @@ a{color:inherit}
 <option value="2">4시간봉 / 15분봉</option>
 <option value="1">일봉 / 1시간봉</option>
 <option value="0">주봉 / 4시간봉</option>
-</select><button id="chart-expand" type="button" aria-pressed="false"><span class="expand-icon" aria-hidden="true">🔍</span><span id="chart-expand-label">화면확대</span></button></div>
+</select><button id="chart-expand" type="button" aria-pressed="false"><span class="expand-icon" aria-hidden="true">🔍</span><span id="chart-expand-label">화면확대</span></button><button id="right-chart-toggle" type="button" aria-expanded="true" aria-controls="right-chart">오른쪽 차트 숨기기</button></div>
 <div class="indicators">
 <label><input id="order-block" type="checkbox" checked><span id="ob-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="ob-settings" title="클릭하여 Order Block 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">Order Block</span></label>
 <label><input id="extended-order-block" type="checkbox">Order Block 확장</label>
@@ -132,7 +131,6 @@ a{color:inherit}
 <label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked><span id="rsi-ko-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="rsi-ko-settings" title="클릭하여 RSI (KO) 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">RSI (KO)</span></label>
 </div>
 
-<div class="chart-panel-tabs"><button id="right-chart-toggle" type="button" aria-expanded="true" aria-controls="right-chart">오른쪽 차트 숨기기</button></div>
 <div class="grid">
 <article><div class="chart-head"><h2></h2><p class="readout"><span class="candle-date"></span><span class="next-candle" hidden></span><span class="candle-values" hidden><span class="candle-prices"></span> <span class="candle-change close-change"></span> <span class="candle-volume"></span> <span class="candle-change volume-change"></span></span></p><section class="daily" aria-label="오늘 시세">
 <dl>
