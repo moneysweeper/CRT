@@ -56,6 +56,10 @@ export function createServer() {
   return http.createServer(async(req,res)=>{
     try {
       const url=new URL(req.url,'http://localhost');
+      if(url.pathname==='/healthz') {
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify({status:'ok',stockApi:true}));return;
+      }
       if(url.pathname==='/api/stocks') {
         const symbol=url.searchParams.get('symbol'),interval=url.searchParams.get('interval');
         if(!stocks.has(symbol)||!['1w','1d','4h','1h','30m','15m','5m'].includes(interval)){res.writeHead(400);res.end('Invalid stock or interval');return;}
@@ -72,6 +76,7 @@ export function createServer() {
   });
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  const port=Number(process.env.CRT_PORT||8080);
-  createServer().listen(port,'127.0.0.1',()=>console.log('CRT local charts: http://127.0.0.1:'+port));
+  const port=Number(process.env.PORT||process.env.CRT_PORT||8080);
+  const host=process.env.PORT ? '0.0.0.0' : '127.0.0.1';
+  createServer().listen(port,host,()=>console.log('CRT server listening on '+host+':'+port));
 }
