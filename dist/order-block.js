@@ -42,7 +42,7 @@ function mergeOrderBlocks(zones, lastTime) {
   return zones.filter(zone => !zone.disabled)
 }
 
-function calculateOrderBlocks(rows, timestamp, settings = orderBlockSettings) {
+function calculateOrderBlocks(rows, timestamp, settings = orderBlockSettings, onCreate = null) {
   const {swingLength} = settings
   const bullish = []
   const bearish = []
@@ -105,10 +105,12 @@ function calculateOrderBlocks(rows, timestamp, settings = orderBlockSettings) {
       const earlierVolume = rows[index-2].volume
       zones.unshift({
         bullish:isBull, start:anchor.time, top:anchor.high, bottom:anchor.low, breakTime:null,
+        formedAt:row.time,confirmedAt:row.closeTime+1,
         breaker:false,bbVolume:0,obVolume:breakoutVolume+earlierVolume,disabled:false,
         topVolume:isBull ? breakoutVolume : earlierVolume,
         bottomVolume:isBull ? earlierVolume : breakoutVolume
       })
+      if (onCreate) onCreate({...zones[0]})
       if (zones.length > 30) zones.pop()
     }
   }
