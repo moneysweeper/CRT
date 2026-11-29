@@ -9,6 +9,7 @@ const orderBlockSettings = {
   volumetricInfo:true, combine:true, maxATRMult:3.5,
   bullColor:'#089981', bearColor:'#f23646', textColor:'#ffffff80'
 }
+const extendedOrderBlockSettings = {...orderBlockSettings}
 function mergeOrderBlocks(zones, lastTime) {
   const end = zone => zone.breakTime ?? lastTime
   const area = zone => (end(zone)-zone.start)*Math.abs(zone.top-zone.bottom)
@@ -132,7 +133,7 @@ function orderBlockTimeX(time,rows,plot,step) {
   return plot.left+step*(index+fraction+0.5)
 }
 
-function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume) {
+function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume,settings=orderBlockSettings) {
   if (!rows.length) return
   const x = time => orderBlockTimeX(time,rows,plot,step)
   ctx.save()
@@ -149,7 +150,7 @@ function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume
     const width = end-start
     const height = bottom-top
     const middle = top+height/2
-    const baseColor = zone.bullish ? orderBlockSettings.bullColor : orderBlockSettings.bearColor
+    const baseColor = zone.bullish ? settings.bullColor : settings.bearColor
     const baseTransparency = (1-128/255)*100
     const opacity = 1-baseTransparency*(zone.combined ? 1.1 : 1.5)/100
     ctx.fillStyle = baseColor+Math.round(opacity*255).toString(16).padStart(2,'0')
@@ -157,14 +158,14 @@ function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume
     const volume = zone.obVolume
     const splitTime = zone.start+(endTime-zone.start)/3
     const split = x(splitTime)
-    if (orderBlockSettings.volumetricInfo && volume > 0) {
-      ctx.fillStyle = orderBlockSettings.bullColor+'80'
+    if (settings.volumetricInfo && volume > 0) {
+      ctx.fillStyle = settings.bullColor+'80'
       ctx.fillRect(start,top,x(Math.ceil(zone.start+(splitTime-zone.start)*zone.topVolume/volume))-start,height/2)
-      ctx.fillStyle = orderBlockSettings.bearColor+'80'
+      ctx.fillStyle = settings.bearColor+'80'
       ctx.fillRect(start,middle,x(Math.ceil(zone.start+(splitTime-zone.start)*zone.bottomVolume/volume))-start,height/2)
     }
-    ctx.strokeStyle = orderBlockSettings.textColor
-    if (orderBlockSettings.volumetricInfo) {
+    ctx.strokeStyle = settings.textColor
+    if (settings.volumetricInfo) {
       ctx.beginPath()
       ctx.moveTo(split,top)
       ctx.lineTo(split,bottom)
@@ -178,10 +179,10 @@ function drawOrderBlocks(ctx, zones, rows, plot, step, y, interval, formatVolume
     }
     const maxVolume = Math.max(zone.topVolume,zone.bottomVolume)
     const ratio = maxVolume ? Math.floor(Math.min(zone.topVolume,zone.bottomVolume)/maxVolume*100) : 0
-    const lines = orderBlockSettings.volumetricInfo ? [formatVolume(volume)+' ('+ratio+'%)',interval+' OB'] : [interval+' OB']
+    const lines = settings.volumetricInfo ? [formatVolume(volume)+' ('+ratio+'%)',interval+' OB'] : [interval+' OB']
     const labelLeft = Math.max(plot.left,split)
     if (height >= 13 && end-labelLeft > Math.max(...lines.map(line => ctx.measureText(line).width))+8) {
-      ctx.fillStyle = orderBlockSettings.textColor
+      ctx.fillStyle = settings.textColor
       ctx.textAlign = 'center'
       lines.forEach((line,index) => ctx.fillText(line,(end+labelLeft)/2,middle+4+(index-(lines.length-1)/2)*13))
       ctx.textAlign = 'start'
