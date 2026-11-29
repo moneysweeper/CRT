@@ -9,3 +9,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: TELEGRAM_ALERTS_ENABLED
+        value: "false"
+      - key: OB_ALERT_POLL_SECONDS
+        value: "60"
+      - key: OB_ALERT_INTERVALS
+        value: "1h,4h,1d"
