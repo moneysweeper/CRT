@@ -8,16 +8,22 @@
  * Sum probability mode, label cooldown 8, pivot sample limit 300.
  */
 
-function buildRsiKernel(samples) {
+const optimizedRsiSettings = {
+  length:14,source:'close',highPivotLength:21,lowPivotLength:21,
+  bandwidth:2.71828,bins:100,threshold:0.25,cooldown:8,sampleLimit:300,
+  bullColor:'#089981',bearColor:'#f23646',backgroundColor:'#1b1f2b',textColor:'#ffffff',
+  showLabels:true,showDashboard:true
+}
+function buildRsiKernel(samples,settings=optimizedRsiSettings) {
   if (!samples.length) return null
   const minimum = Math.min(...samples)
   const range = Math.max(...samples)-minimum
-  const bandwidth = 1/2.71828
+  const bandwidth = 1/settings.bandwidth
   const prefix = []
   const x = []
   let total = 0
-  for (let index = 0; index < 200; index++) {
-    const value = minimum+index*range/100
+  for (let index = 0; index < settings.bins*2; index++) {
+    const value = minimum+index*range/settings.bins
     let density = 0
     for (const sample of samples) {
       const distance = (value-sample)/bandwidth
@@ -50,10 +56,10 @@ function rsiKernelProbability(kernel, rsi, high) {
   return high ? prefix[nearest] : total-(nearest > 0 ? prefix[nearest-1] : 0)
 }
 
-function isOptimizedRsiPivot(rows, at, high) {
-  if (at < 21 || at+21 >= rows.length) return false
+function isOptimizedRsiPivot(rows, at, high, length=21) {
+  if (at < length || at+length >= rows.length) return false
   const value = high ? rows[at].high : rows[at].low
-  for (let index = at-21; index <= at+21; index++) {
+  for (let index = at-length; index <= at+length; index++) {
     if (index === at) continue
     const other = high ? rows[index].high : rows[index].low
     if (high ? other > value || (index > at && other === value)
@@ -62,9 +68,12 @@ function isOptimizedRsiPivot(rows, at, high) {
   return true
 }
 
-function calculateOptimizedRsi(input, timestamp) {
+function calculateOptimizedRsi(input, timestamp,settings=optimizedRsiSettings) {
   const rows = input.slice(-5000)
-  const rsi = relativeStrength(rows.map(row => row.close),14)
+  const values = rows.map(row => settings.source === 'hlc3' ? (row.high+row.low+row.close)/3
+    : settings.source === 'hl2' ? (row.high+row.low)/2
+    : settings.source === 'ohlc4' ? (row.open+row.high+row.low+row.close)/4 : row[settings.source])
+  const rsi = relativeStrength(values,settings.length)
   const highSamples = []
   const lowSamples = []
   let highKernel = null
@@ -76,23 +85,21 @@ function calculateOptimizedRsi(input, timestamp) {
   let current = {rsi:null,highProbability:null,lowProbability:null}
 
   for (let index = 0; index < rows.length; index++) {
-    const pivotIndex = index-21
-    if (pivotIndex >= 21 && rsi[pivotIndex] !== null) {
-      if (isOptimizedRsiPivot(rows,pivotIndex,true)) {
-        if (highSamples.length > 300) highSamples.shift()
-        highSamples.push(rsi[pivotIndex])
-        highKernel = buildRsiKernel(highSamples)
-      }
-      if (isOptimizedRsiPivot(rows,pivotIndex,false)) {
-        if (lowSamples.length > 300) lowSamples.shift()
-        lowSamples.push(rsi[pivotIndex])
-        lowKernel = buildRsiKernel(lowSamples)
+    for (const high of [true,false]) {
+      const length = high ? settings.highPivotLength : settings.lowPivotLength
+      const pivotIndex = index-length
+      if (pivotIndex >= length && rsi[pivotIndex] !== null && isOptimizedRsiPivot(rows,pivotIndex,high,length)) {
+        const samples = high ? highSamples : lowSamples
+        if (samples.length > settings.sampleLimit) samples.shift()
+        samples.push(rsi[pivotIndex])
+        if (high) highKernel = buildRsiKernel(samples,settings)
+        else lowKernel = buildRsiKernel(samples,settings)
       }
     }
     const highProbability = rsiKernelProbability(highKernel,rsi[index],true)
     const lowProbability = rsiKernelProbability(lowKernel,rsi[index],false)
     const direction = lowKernel && highKernel
-      ? lowProbability > lowKernel.total*0.75 ? 1 : highProbability > highKernel.total*0.75 ? -1 : 0
+      ? lowProbability > lowKernel.total*(1-settings.threshold) ? 1 : highProbability > highKernel.total*(1-settings.threshold) ? -1 : 0
       : 0
     const confirmed = rows[index].closeTime < timestamp
     if (confirmed && direction) {
@@ -101,7 +108,7 @@ function calculateOptimizedRsi(input, timestamp) {
     if (confirmed && !direction && previousDirection) {
       const bullish = previousDirection === 1
       const lastLabel = bullish ? lastBullLabel : lastBearLabel
-      const label = index-lastLabel > 8
+      const label = index-lastLabel > settings.cooldown
       if (label) {
         if (bullish) lastBullLabel = index
         else lastBearLabel = index
@@ -119,17 +126,16 @@ function calculateOptimizedRsi(input, timestamp) {
 
 function drawOptimizedRsi(ctx, state, rows, plot, step, y) {
   if (!state || !rows.length) return
-  const first = rows[0]
-  const duration = first.closeTime-first.time+1
-  const colors = {bull:'#089981',bear:'#f23646'}
+  const colors = {bull:optimizedRsiSettings.bullColor,bear:optimizedRsiSettings.bearColor}
+  const indices = new Map(rows.map((row,index) => [row.time,index]))
   ctx.save()
   ctx.beginPath()
   ctx.rect(plot.left,plot.top,plot.right-plot.left,plot.bottom-plot.top)
   ctx.clip()
   ctx.font = '11px system-ui, sans-serif'
   for (const marker of state.markers) {
-    const index = Math.round((marker.time-first.time)/duration)
-    if (index < 0 || index >= rows.length || rows[index].time !== marker.time) continue
+    const index = indices.get(marker.time)
+    if (index === undefined) continue
     const bullish = marker.direction === 1
     const color = bullish ? colors.bull : colors.bear
     const x = plot.left+step*(index+0.5)
@@ -152,15 +158,15 @@ function drawOptimizedRsi(ctx, state, rows, plot, step, y) {
     ctx.closePath()
     ctx.fill()
     ctx.globalAlpha = 1
-    if (marker.possible && marker.label) {
+    if (optimizedRsiSettings.showLabels && marker.possible && marker.label) {
       const probability = marker.probability == null ? '—' : (marker.probability*100).toFixed(2)+'%'
       const label = 'RSI | '+Math.round(marker.rsi)+' | '+probability
       const width = Math.min(plot.right-plot.left,ctx.measureText(label).width+8)
       const left = Math.max(plot.left,Math.min(x-width/2,plot.right-width))
       const top = Math.max(plot.top,Math.min(tip+sign*24-(bullish ? 0 : 15),plot.bottom-16))
-      ctx.fillStyle = '#1b1f2be6'
+      ctx.fillStyle = optimizedRsiSettings.backgroundColor+'e6'
       ctx.fillRect(left,top,width,16)
-      ctx.fillStyle = '#fff'
+      ctx.fillStyle = optimizedRsiSettings.textColor
       ctx.textAlign = 'center'
       ctx.fillText(label,left+width/2,top+12,Math.max(1,width-6))
       ctx.textAlign = 'start'
@@ -171,15 +177,15 @@ function drawOptimizedRsi(ctx, state, rows, plot, step, y) {
     current.lowProbability > current.highProbability
   const probability = Math.max(current.lowProbability ?? 0,current.highProbability ?? 0)
   const width = Math.min(192,plot.right-plot.left-8)
-  if (width > 70) {
+  if (optimizedRsiSettings.showDashboard && width > 70) {
     const left = plot.right-width-4
     const top = plot.top+4
-    ctx.fillStyle = '#1b1f2b'
+    ctx.fillStyle = optimizedRsiSettings.backgroundColor
     ctx.fillRect(left,top,width,61)
-    ctx.strokeStyle = '#fff'
+    ctx.strokeStyle = optimizedRsiSettings.textColor
     ctx.lineWidth = 1
     ctx.strokeRect(left,top,width,61)
-    ctx.fillStyle = '#fff'
+    ctx.fillStyle = optimizedRsiSettings.textColor
     ctx.fillText('KDE Optimized RSI',left+6,top+13,width-12)
     ctx.fillText('RSI',left+6,top+31)
     ctx.textAlign = 'right'
@@ -187,7 +193,7 @@ function drawOptimizedRsi(ctx, state, rows, plot, step, y) {
     ctx.textAlign = 'start'
     ctx.fillStyle = bullish ? colors.bull : colors.bear
     ctx.fillText(bullish ? 'Bullish KDE' : 'Bearish KDE',left+6,top+49,width*0.6)
-    ctx.fillStyle = '#fff'
+    ctx.fillStyle = optimizedRsiSettings.textColor
     ctx.textAlign = 'right'
     ctx.fillText((probability*100).toFixed(2)+'%',left+width-6,top+49,width*0.4)
   }
