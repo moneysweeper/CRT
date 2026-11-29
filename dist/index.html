@@ -122,7 +122,7 @@ a{color:inherit}
 <option value="0">주봉 / 4시간봉</option>
 </select><button id="chart-expand" type="button" aria-pressed="false"><span class="expand-icon" aria-hidden="true">🔍</span><span id="chart-expand-label">화면확대</span></button></div>
 <div class="indicators">
-<label><input id="order-block" type="checkbox" checked>Order Block</label>
+<label><input id="order-block" type="checkbox" checked><span id="ob-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="ob-settings" title="클릭하여 Order Block 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">Order Block</span></label>
 <label><input id="extended-order-block" type="checkbox">Order Block 확장</label>
 <label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked>ICT Concept</label>
 <label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
@@ -189,6 +189,20 @@ a{color:inherit}
 <label class="fib-field">가격 기준<select id="vwap-source"><option value="hlc3">HLC3</option><option value="hl2">HL2</option><option value="ohlc4">OHLC4</option><option value="close">종가</option><option value="open">시가</option><option value="high">고가</option><option value="low">저가</option></select></label>
 <label class="fib-field">일일 초기화 시각 (UTC)<input id="vwap-session-hour" type="number" min="0" max="23" step="1" required></label>
 <div class="ma-actions"><button type="button" id="vwap-cancel">취소</button><button type="submit">적용</button></div>
+</form>
+</dialog>
+<dialog class="ma-dialog" id="ob-settings" aria-labelledby="ob-settings-title">
+<h2 id="ob-settings-title">Order Block 설정</h2>
+<form id="ob-settings-form">
+<div id="ob-color-fields"></div>
+<label class="fib-field">스윙 길이<input id="ob-swing-length" type="number" min="3" max="1000" step="1" required></label>
+<label class="fib-field">표시 개수 (방향별)<select id="ob-zone-count"><option value="One">1개</option><option value="Low">3개</option><option value="Medium">5개</option><option value="High">10개</option></select></label>
+<label class="fib-field">무효화 기준<select id="ob-end-method"><option value="Wick">꼬리 (Wick)</option><option value="Close">몸통 (Close)</option></select></label>
+<label class="fib-field">최대 크기 (ATR 배수)<input id="ob-atr-mult" type="number" min="0.1" max="100" step="0.1" required></label>
+<label class="fib-field">과거 무효화 영역 표시<input id="ob-show-invalidated" type="checkbox"></label>
+<label class="fib-field">거래량 정보 표시<input id="ob-volumetric" type="checkbox"></label>
+<label class="fib-field">겹치는 영역 병합<input id="ob-combine" type="checkbox"></label>
+<div class="ma-actions"><button type="button" id="ob-cancel">취소</button><button type="submit">적용</button></div>
 </form>
 </dialog>
 <script src="order-block.js"></script>
@@ -968,6 +982,90 @@ document.querySelector('#vwap-settings-form').addEventListener('submit',event =>
   if (panel.rows.length && panel.fibonacciHistory) panel.vwap = calculateSessionVwap(panel.fibonacciHistory,panel.rows.length)
   draw(panel)
   vwapDialog.close()
+})
+const obDialog = document.querySelector('#ob-settings')
+const obFields = {
+  swingLength:document.querySelector('#ob-swing-length'),zoneCount:document.querySelector('#ob-zone-count'),
+  obEndMethod:document.querySelector('#ob-end-method'),maxATRMult:document.querySelector('#ob-atr-mult'),
+  showInvalidated:document.querySelector('#ob-show-invalidated'),volumetricInfo:document.querySelector('#ob-volumetric'),
+  combine:document.querySelector('#ob-combine')
+}
+const obColorControls = []
+for (const [key,label] of [['bullColor','상승 영역 색상'],['bearColor','하락 영역 색상'],['textColor','텍스트·구분선 색상']]) {
+  const field = document.createElement('div')
+  field.className = 'fib-field'
+  const caption = document.createElement('span')
+  caption.textContent = label
+  const input = document.createElement('input')
+  input.type = 'hidden'
+  obFields[key] = input
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('aria-label',label+' 선택')
+  button.setAttribute('aria-expanded','false')
+  const palette = document.createElement('div')
+  palette.id = 'ob-palette-'+key
+  palette.className = 'ma-palette'
+  palette.hidden = true
+  palette.setAttribute('aria-label',label+' 팔레트')
+  button.setAttribute('aria-controls',palette.id)
+  const update = () => {
+    button.textContent = '색상 선택 '+input.value.toUpperCase()
+    button.style.borderLeft = '18px solid '+input.value
+    for (const swatch of palette.children) swatch.setAttribute('aria-pressed',String(swatch.dataset.color === input.value.toLowerCase()))
+  }
+  for (const color of fibonacciPaletteColors) {
+    const swatch = document.createElement('button')
+    swatch.type = 'button'
+    swatch.dataset.color = color
+    swatch.style.backgroundColor = color
+    positionPaletteSwatch(swatch,palette.children.length)
+    swatch.title = color.toUpperCase()
+    swatch.setAttribute('aria-label',color.toUpperCase())
+    swatch.addEventListener('click',() => {
+      input.value = color
+      update()
+      palette.hidden = true
+      button.setAttribute('aria-expanded','false')
+      button.focus()
+    })
+    palette.append(swatch)
+  }
+  button.addEventListener('click',() => {
+    palette.hidden = !palette.hidden
+    button.setAttribute('aria-expanded',String(!palette.hidden))
+  })
+  field.append(caption,input,button)
+  document.querySelector('#ob-color-fields').append(field,palette)
+  obColorControls.push({update,palette,button})
+}
+function openObSettings() {
+  for (const [key,input] of Object.entries(obFields)) {
+    if (input.type === 'checkbox') input.checked = orderBlockSettings[key]
+    else input.value = key.endsWith('Color') ? orderBlockSettings[key].slice(0,7) : orderBlockSettings[key]
+  }
+  for (const control of obColorControls) {
+    control.update()
+    control.palette.hidden = true
+    control.button.setAttribute('aria-expanded','false')
+  }
+  obDialog.showModal()
+}
+const obTrigger = document.querySelector('#ob-settings-trigger')
+obTrigger.addEventListener('click',event => {event.preventDefault();openObSettings()})
+obTrigger.addEventListener('keydown',event => {
+  if (event.key === 'Enter' || event.key === ' ') {event.preventDefault();openObSettings()}
+})
+document.querySelector('#ob-cancel').addEventListener('click',() => obDialog.close())
+document.querySelector('#ob-settings-form').addEventListener('submit',event => {
+  event.preventDefault()
+  for (const [key,input] of Object.entries(obFields)) {
+    orderBlockSettings[key] = input.type === 'checkbox' ? input.checked
+      : input.type === 'number' ? input.valueAsNumber
+      : key === 'textColor' ? input.value+(orderBlockSettings.textColor.slice(7) || '80') : input.value
+  }
+  obDialog.close()
+  load(true)
 })
 const maDialog = document.querySelector('#ma-settings')
 const maRows = document.querySelector('#ma-settings-rows')
