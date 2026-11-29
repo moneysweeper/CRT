@@ -11,7 +11,7 @@ class Element {
   focus(){}
   get valueAsNumber(){return Number(this.value);}
 }
-const body=new Element('body'),triggers=Object.fromEntries(['rsi','cci','ict','extended-ob'].map(key=>[key,new Element('span')]));
+const body=new Element('body'),triggers=Object.fromEntries(['macd','rsi','cci','ict','extended-ob'].map(key=>[key,new Element('span')]));
 const storage=new Map();let reloads=0;
 const ctx=vm.createContext({
   document:{createElement:tag=>new Element(tag),body,querySelector:selector=>triggers[selector.match(/"([^"]+)"/)[1]]},
@@ -25,8 +25,8 @@ const html=fs.readFileSync(new URL('./dist/index.html',import.meta.url),'utf8');
 for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
 vm.runInContext(html.slice(html.indexOf('// Persist chart-only preferences'),html.indexOf('const updated =')),ctx);
 vm.runInContext('initializeAdditionalSettingsPanels()',ctx);
-assert.equal(body.children.length,4);
-for(const key of ['rsi','cci','ict','extended-ob']) {
+assert.equal(body.children.length,5);
+for(const key of ['macd','rsi','cci','ict','extended-ob']) {
   triggers[key].listeners.click({preventDefault(){}});
   const dialog=body.children.find(node=>node.id==='settings-'+key);
   assert.equal(dialog.open,true);
@@ -47,11 +47,18 @@ for(const key of ['rsi','cci','ict','extended-ob']) {
   const before=storage.get('crt-indicator-'+key+'-v1');number.children[1].value=30;
   form.children.at(-1).children[0].listeners.click();assert.equal(storage.get('crt-indicator-'+key+'-v1'),before);
 }
-assert.equal(reloads,4);
+assert.equal(reloads,5);
 vm.runInContext("rsiSettings.length=14;cciSettings.length=20;ictSettings.structureLength=5;extendedOrderBlockSettings.swingLength=10;restoreIndicatorPreferences()",ctx);
 assert.equal(vm.runInContext('rsiSettings.length',ctx),20);assert.equal(vm.runInContext('ictSettings.structureLength',ctx),6);assert.equal(vm.runInContext('extendedOrderBlockSettings.swingLength',ctx),20);
 const rows=Array.from({length:150},(_,i)=>({time:i*3600000,closeTime:(i+1)*3600000-1,open:100+Math.sin(i*.2),close:100+Math.sin(i*.3)*10,high:115+Math.sin(i*.3)*10,low:85+Math.sin(i*.3)*10,volume:100+i}));ctx.rows=rows;
 const before=vm.runInContext('calculateCci(rows,1)[0].cci',ctx);vm.runInContext('cciSettings.length=7;cciSettings.source="close"',ctx);assert.notEqual(vm.runInContext('calculateCci(rows,1)[0].cci',ctx),before);
 assert.equal(vm.runInContext('calculateOscillators(rows,10).length',ctx),10);
 assert(vm.runInContext('calculateIctConcepts(rows).blocks.length<=ictSettings.obCount*2',ctx));
-console.log('Passed 4 dialogs, click/keyboard wiring, palette apply, cancel, persistence, independent extension settings and configurable calculations.');
+ctx.linear=Array.from({length:40},(_,i)=>({open:i+1,close:i+1,high:i+2,low:i}));
+vm.runInContext("Object.assign(macdSettings,{fastLength:3,slowLength:5,signalLength:2,source:'close',maType:'SMA',signalType:'SMA'})",ctx);
+const sma=JSON.parse(vm.runInContext('JSON.stringify(calculateOscillators(linear,1)[0])',ctx));
+assert.equal(sma.macd,1);assert.equal(sma.signal,1);assert.equal(sma.histogram,0);
+assert(html.indexOf('id="macd-toggle"')<html.indexOf('id="rsi-toggle"'));
+assert(html.includes('id="macd-toggle" type="checkbox" checked'));
+assert.equal(vm.runInContext("indicatorPreferences.macd.settings.bullColor",ctx),'#112233');
+console.log('Passed 5 dialogs, MACD default selection and ordering, palette apply, cancel, persistence, independent extension settings and SMA MACD calculations.');
