@@ -225,6 +225,47 @@ const rightChartPanel = document.querySelector('#right-chart')
 const rightChartToggle = document.querySelector('#right-chart-toggle')
 const portraitPhoneLayout = matchMedia('(max-width:780px) and (orientation:portrait) and (pointer:coarse)')
 const status = document.querySelector('#status')
+// Persist chart-only preferences; server alert settings remain environment controlled.
+const validPreferenceColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+const preferenceNumber = (min,max,integer=false) => value => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max && (!integer || Number.isInteger(value))
+const preferenceChoice = choices => value => choices.includes(value)
+const preferenceBoolean = value => typeof value === 'boolean'
+const indicatorPreferences = {
+  'order-block':{settings:orderBlockSettings,validate:{
+    bullColor:validPreferenceColor,bearColor:validPreferenceColor,
+    textColor:value => typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value),
+    swingLength:preferenceNumber(3,1000,true),zoneCount:preferenceChoice(['One','Low','Medium','High']),
+    obEndMethod:preferenceChoice(['Wick','Close']),maxATRMult:preferenceNumber(0.1,100),
+    showInvalidated:preferenceBoolean,volumetricInfo:preferenceBoolean,combine:preferenceBoolean
+  }},
+  vwap:{settings:vwapSettings,validate:{
+    color:validPreferenceColor,width:preferenceNumber(0.5,8),sessionHour:preferenceNumber(0,23,true),
+    source:preferenceChoice(['hlc3','hl2','ohlc4','close','open','high','low'])
+  }},
+  fibonacci:{settings:fibonacciSettings,validate:{
+    swingRange:preferenceNumber(1,500,true),ratio1:preferenceChoice([0.236,0.382,0.5,0.618,0.786]),
+    ratio2:preferenceChoice([0.236,0.382,0.5,0.618,0.786]),showArea:preferenceBoolean,
+    areaColor:validPreferenceColor,lineColor:validPreferenceColor,
+    areaTransparency:preferenceNumber(0,100,true),lineTransparency:preferenceNumber(0,100,true)
+  }}
+}
+function restoreIndicatorPreferences() {
+  for (const [name,{settings,validate}] of Object.entries(indicatorPreferences)) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('crt-indicator-'+name+'-v1'))
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue
+      for (const [key,isValid] of Object.entries(validate)) if (Object.hasOwn(saved,key) && isValid(saved[key])) settings[key] = saved[key]
+    } catch { /* Invalid or unavailable storage keeps defaults. */ }
+  }
+}
+function saveIndicatorPreferences(name) {
+  try {
+    localStorage.setItem('crt-indicator-'+name+'-v1',JSON.stringify(indicatorPreferences[name].settings))
+  } catch {
+    status.textContent = '브라우저 저장 공간에 접근할 수 없어 지표 설정을 저장하지 못했습니다.'
+  }
+}
+restoreIndicatorPreferences()
 const updated = document.querySelector('#updated')
 const vwapToggle = document.querySelector('#vwap-toggle')
 const ictToggle = document.querySelector('#ict-toggle')
@@ -921,6 +962,7 @@ document.querySelector('#fibonacci-settings-form').addEventListener('submit',eve
     fibonacciSettings[key] = key === 'showArea' ? input.checked
       : key.endsWith('Color') ? input.value : Number(input.value)
   }
+  saveIndicatorPreferences('fibonacci')
   for (const panel of panels) {
     if (panel.rows.length && panel.fibonacciHistory) panel.fibonacci = calculateFibonacci(panel.fibonacciHistory,panel.rows.length)
     draw(panel)
@@ -978,6 +1020,7 @@ document.querySelector('#vwap-cancel').addEventListener('click',() => vwapDialog
 document.querySelector('#vwap-settings-form').addEventListener('submit',event => {
   event.preventDefault()
   for (const [key,input] of Object.entries(vwapFields)) vwapSettings[key] = ['width','sessionHour'].includes(key) ? Number(input.value) : input.value
+  saveIndicatorPreferences('vwap')
   const panel = panels[0]
   if (panel.rows.length && panel.fibonacciHistory) panel.vwap = calculateSessionVwap(panel.fibonacciHistory,panel.rows.length)
   draw(panel)
@@ -1064,6 +1107,7 @@ document.querySelector('#ob-settings-form').addEventListener('submit',event => {
       : input.type === 'number' ? input.valueAsNumber
       : key === 'textColor' ? input.value+(orderBlockSettings.textColor.slice(7) || '80') : input.value
   }
+  saveIndicatorPreferences('order-block')
   obDialog.close()
   load(true)
 })
