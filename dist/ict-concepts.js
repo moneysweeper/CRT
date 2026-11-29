@@ -9,6 +9,12 @@
  * displacement markers, Killzones, historical polarity labels) remain disabled.
  */
 
+const ictSettings = {
+  structureLength:5,swingLength:10,liquidityMargin:2.5,liquidityCount:2,fvgCount:2,viCount:2,obCount:1,weeklyCount:3,
+  structureBull:'#00e6a1',structureBear:'#e60400',fvgBull:'#00e676',fvgBear:'#ff5252',
+  liquidityBull:'#fa451c',liquidityBear:'#00a9bd',obBull:'#3e89fa',obBear:'#ff3131',viColor:'#06b2d0',weeklyColor:'#ff5252',
+  showStructure:true,showLiquidity:true,showFvg:true,showOb:true,showVi:true,showWeekly:true
+}
 function ictPivot(rows, index, length, bullish) {
   const at = index-1
   if (at < length) return false
@@ -18,17 +24,17 @@ function ictPivot(rows, index, length, bullish) {
 }
 
 function ictDisplacement(rows, index) {
-  if (index < 4) return 0
+  if (index < ictSettings.structureLength-1) return 0
   const row = rows[index]
   const body = Math.abs(row.close-row.open)
-  const mean = rows.slice(index-4,index+1).reduce((sum,bar) => sum+Math.abs(bar.close-bar.open),0)/5
+  const mean = rows.slice(index-ictSettings.structureLength+1,index+1).reduce((sum,bar) => sum+Math.abs(bar.close-bar.open),0)/ictSettings.structureLength
   const largeBody = row.high-Math.max(row.open,row.close) < body*0.36 &&
     Math.min(row.open,row.close)-row.low < body*0.36 && body > mean
   return largeBody ? Math.sign(row.close-row.open) : 0
 }
 
 function updateIctLiquidity(zones, pivots, pivot, atr, index, bullish) {
-  const margin = atr/2.5
+  const margin = atr/ictSettings.liquidityMargin
   if (!(margin > 0)) return
   const matches = []
   for (const point of pivots) {
@@ -50,7 +56,7 @@ function updateIctLiquidity(zones, pivots, pivot, atr, index, bullish) {
       start:first.index, end:index+10, top:center+margin, bottom:center-margin,
       level:first.price, bullish, topBroken:false, bottomBroken:false, broken:false
     })
-    zones.length = Math.min(zones.length,2)
+    zones.length = Math.min(zones.length,ictSettings.liquidityCount)
   }
 }
 
@@ -128,7 +134,7 @@ function calculateIctConcepts(input) {
     } else atr = (atr*9+trueRange)/10
 
     for (const bullish of [true,false]) {
-      if (!ictPivot(rows,index,5,bullish)) continue
+      if (!ictPivot(rows,index,ictSettings.structureLength,bullish)) continue
       const point = {direction:bullish ? 1 : -1,index:index-1,price:bullish ? prior.high : prior.low}
       if (pivots[0]?.direction !== point.direction) pivots.unshift(point)
       else if (bullish ? point.price > pivots[0].price : point.price < pivots[0].price) pivots[0] = point
@@ -157,14 +163,14 @@ function calculateIctConcepts(input) {
       }
     }
 
-    if (index >= 10) {
-      const candidate = rows[index-10]
-      const recent = rows.slice(index-9,index+1)
+    if (index >= ictSettings.swingLength) {
+      const candidate = rows[index-ictSettings.swingLength]
+      const recent = rows.slice(index-ictSettings.swingLength+1,index+1)
       const next = recent.every(bar => candidate.high > bar.high) ? 0
         : recent.every(bar => candidate.low < bar.low) ? 1 : swingType
       if (next !== swingType) {
-        if (next === 0) swingHigh = {index:index-10,price:candidate.high}
-        else swingLow = {index:index-10,price:candidate.low}
+        if (next === 0) swingHigh = {index:index-ictSettings.swingLength,price:candidate.high}
+        else swingLow = {index:index-ictSettings.swingLength,price:candidate.low}
         swingType = next
       }
       updateIctOrderBlocks(blocks.bull,rows,index,swingHigh,true,inPresent)
@@ -180,7 +186,7 @@ function calculateIctConcepts(input) {
       const bearVi = row.open < prior.close && prior.low < row.high && row.close < prior.close && row.open < prior.open && prior.low > max
       if (bullVi || bearVi) {
         imbalances.unshift({start:index-1,end:index+3,top:bullVi ? min : priorMin,bottom:bullVi ? priorMax : max,bullish:bullVi})
-        imbalances.length = Math.min(imbalances.length,2)
+        imbalances.length = Math.min(imbalances.length,ictSettings.viCount)
       }
     }
 
@@ -199,7 +205,7 @@ function calculateIctConcepts(input) {
           Object.assign(list[0],{start:index-2,end:index+8,top,bottom})
         } else {
           list.unshift({start:index-2,end:index,top,bottom,bullish,active:true,touched:false})
-          list.length = Math.min(list.length,2)
+          list.length = Math.min(list.length,ictSettings.fvgCount)
         }
       }
     }
@@ -229,14 +235,14 @@ function calculateIctConcepts(input) {
     if (weekday === 5) friday = {index,price:row.close}
     if (prior && Math.floor(prior.time/86400000) !== Math.floor(row.time/86400000) && weekday === 1 && friday) {
       weekly.unshift({start:friday.index,end:index,top:Math.max(friday.price,row.open),bottom:Math.min(friday.price,row.open)})
-      weekly.length = Math.min(weekly.length,3)
+      weekly.length = Math.min(weekly.length,ictSettings.weeklyCount)
     }
   }
   return {
     firstTime:rows[0]?.time, duration:rows[0] ? rows[0].closeTime-rows[0].time+1 : 1,
     lastIndex:rows.length-1, structure, liquidity:[...liquidity.bull,...liquidity.bear],
     gaps:[...gaps.bull,...gaps.bear], imbalances, weekly,
-    blocks:[...blocks.bull.slice(0,1),...blocks.bear.slice(0,1)]
+    blocks:[...blocks.bull.slice(0,ictSettings.obCount),...blocks.bear.slice(0,ictSettings.obCount)]
   }
 }
 
@@ -279,31 +285,36 @@ function drawIctConcepts(ctx, state, rows, plot, step, y) {
   ctx.font = '10px system-ui, sans-serif'
   ctx.textAlign = 'start'
   for (const zone of state.weekly) {
+    if (!ictSettings.showWeekly) break
     box(zone,state.lastIndex+10,'transparent','#b2b5be80')
-    line(zone.end,state.lastIndex+10,(zone.top+zone.bottom)/2,'#ff5252b8',[2,3])
-    text('NWOG',zone.end,(zone.top+zone.bottom)/2,'#ba3939')
+    line(zone.end,state.lastIndex+10,(zone.top+zone.bottom)/2,ictSettings.weeklyColor+'b8',[2,3])
+    text('NWOG',zone.end,(zone.top+zone.bottom)/2,ictSettings.weeklyColor)
   }
   for (const zone of state.gaps) {
-    const color = zone.bullish ? '#00a653' : '#e43c3c'
-    box(zone,zone.end,zone.active ? (zone.bullish ? '#00e6761a' : '#ff52521a') : (zone.bullish ? '#8080000d' : '#ff00000d'),color,zone.active ? zone.touched ? [5,3] : [] : [1,3])
+    if (!ictSettings.showFvg) break
+    const color = zone.bullish ? ictSettings.fvgBull : ictSettings.fvgBear
+    box(zone,zone.end,color+(zone.active ? '1a' : '0d'),color,zone.active ? zone.touched ? [5,3] : [] : [1,3])
     text('FVG',zone.start,zone.top,color)
   }
   for (const zone of state.liquidity) {
-    const color = zone.bullish ? '#fa451c' : '#00a9bd'
+    if (!ictSettings.showLiquidity) break
+    const color = zone.bullish ? ictSettings.liquidityBull : ictSettings.liquidityBear
     const filled = zone.bullish ? zone.bottomBroken : zone.topBroken
-    box(zone,zone.end,filled ? (zone.bullish ? '#fa451c1a' : '#1ce4fa1a') : 'transparent','transparent')
+    box(zone,zone.end,filled ? color+'1a' : 'transparent','transparent')
     if (!filled) line(zone.start,zone.end,zone.level,color)
     text(zone.bullish ? 'Buyside liquidity' : 'Sellside liquidity',zone.start,zone.bottom,color)
   }
   for (const zone of state.imbalances) {
-    line(zone.start,zone.end,zone.bullish ? zone.bottom : zone.top,'#06b2d0')
-    line(zone.start+1,zone.end,zone.bullish ? zone.top : zone.bottom,'#06b2d0')
-    text('VI',zone.end,(zone.top+zone.bottom)/2,'#009bb7')
+    if (!ictSettings.showVi) break
+    line(zone.start,zone.end,zone.bullish ? zone.bottom : zone.top,ictSettings.viColor)
+    line(zone.start+1,zone.end,zone.bullish ? zone.top : zone.bottom,ictSettings.viColor)
+    text('VI',zone.end,(zone.top+zone.bottom)/2,ictSettings.viColor)
   }
   for (const zone of state.blocks) {
-    const color = zone.bullish ? '#3e89fa' : '#ff3131'
+    if (!ictSettings.showOb) break
+    const color = zone.bullish ? ictSettings.obBull : ictSettings.obBear
     if (zone.breaker) {
-      box(zone,state.lastIndex+10,zone.bullish ? '#4785f926' : '#f9ff5726','transparent')
+      box(zone,state.lastIndex+10,color+'26','transparent')
     } else {
       const level = zone.bullish ? zone.bottom : zone.top
       line(zone.start,zone.start+10,level,color,[],2)
@@ -311,7 +322,8 @@ function drawIctConcepts(ctx, state, rows, plot, step, y) {
     }
   }
   for (const entry of state.structure) {
-    const color = entry.bullish ? '#00e6a1' : '#e60400'
+    if (!ictSettings.showStructure) break
+    const color = entry.bullish ? ictSettings.structureBull : ictSettings.structureBear
     line(entry.start,entry.end,entry.price,color,entry.label === 'BOS' ? [2,3] : [])
     text(entry.label,(entry.start+entry.end)/2,entry.price,color)
   }
