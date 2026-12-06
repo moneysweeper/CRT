@@ -18,7 +18,7 @@ const ctx=vm.createContext({
   localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},status:{textContent:''},
   fibonacciPaletteColors:['#112233','#ffffff'],positionPaletteSwatch(){},load(){reloads++;}
 });
-for(const name of ['order-block','oscillators','cci','vwap','ict-concepts','fibonacci','rsi-optimized','settings-panels']) {
+for(const name of ['order-block','oscillators','cci','vwap','ict-concepts','fibonacci','settings-panels']) {
   const code=fs.readFileSync(new URL('./dist/'+name+'.js',import.meta.url),'utf8');new vm.Script(code);vm.runInContext(code,ctx);
 }
 const html=fs.readFileSync(new URL('./dist/index.html',import.meta.url),'utf8');
