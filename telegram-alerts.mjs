@@ -6,7 +6,10 @@ import vm from 'node:vm';
 // Run exactly the same MPL-2.0 Flux Charts adaptation as the browser.
 const engine=vm.createContext({});
 vm.runInContext(readFileSync(new URL('./dist/order-block.js',import.meta.url),'utf8')+'\nglobalThis.obEngine={calculateOrderBlocks,orderBlockSettings};',engine);
+vm.runInContext(readFileSync(new URL('./dist/ifvg.js',import.meta.url),'utf8')+'\nglobalThis.ifvgEngine={calculateInversionGaps};',engine);
 const names={BTCUSDT:'BTC/USDT',ETHUSDT:'ETH/USDT',SOLUSDT:'SOL/USDT',ADAUSDT:'ADA/USDT',NEARUSDT:'NEAR/USDT','005930.KS':'삼성전자','066570.KS':'LG전자'};
+const intervalLabels={'1h':'1시간봉','4h':'4시간봉','1d':'일봉'};
+const kstTime=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format;
 export function newOrderBlockEvents(rows,cutoff,settings={}) {
   const events=[];
   engine.obEngine.calculateOrderBlocks(rows,cutoff,{...engine.obEngine.orderBlockSettings,...settings},zone=>events.push(zone));
@@ -14,13 +17,25 @@ export function newOrderBlockEvents(rows,cutoff,settings={}) {
 }
 export function alertKey(symbol,event,interval='1h') {return [symbol,interval,event.formedAt,event.bullish?'bull':'bear'].join(':');}
 export function formatAlert(symbol,event,interval='1h') {
-  const time=value=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(value);
   const price=value=>value.toLocaleString('en-US',{maximumFractionDigits:8});
-  const label={'1h':'1시간봉','4h':'4시간봉','1d':'일봉'}[interval];
+  const label=intervalLabels[interval];
   return ['[CRT] '+label+' 신규 Order Block',names[symbol]+' · '+(event.bullish?'상승 OB':'하락 OB'),
     '고가 '+price(event.top)+' / 저가 '+price(event.bottom)+(symbol.endsWith('.KS')?' KRW':' USDT'),
-    '거래량 '+price(event.obVolume),'발생 봉 '+time(event.formedAt)+' (KST)',
-    '봉 확정 '+time(event.confirmedAt)+' (KST)',
+    '거래량 '+price(event.obVolume),'발생 봉 '+kstTime(event.formedAt)+' (KST)',
+    '봉 확정 '+kstTime(event.confirmedAt)+' (KST)',
+    ...(symbol.endsWith('.KS')?['Yahoo 지연 시세 기준']:[])].join('\n');
+}
+function newIfvgEvents(closed) {
+  const settings={maxBoxAge:1000,preventOverlap:true,showBull:true,showBear:true};
+  return engine.ifvgEngine.calculateInversionGaps(closed,settings).events.flatMap(event=>{
+    if (event.title==='Bullish IFVG Created') return [{formedAt:event.time,confirmedAt:event.closeTime,bullish:true}];
+    if (event.title==='Bearish IFVG Created') return [{formedAt:event.time,confirmedAt:event.closeTime,bullish:false}];
+    return [];
+  });
+}
+function formatIfvgAlert(symbol,event,interval) {
+  return ['[CRT] '+intervalLabels[interval]+' iFVG 반전 확정',names[symbol]+' · '+(event.bullish?'상승 iFVG':'하락 iFVG'),
+    '발생 봉 '+kstTime(event.formedAt)+' (KST)','봉 확정 '+kstTime(event.confirmedAt)+' (KST)',
     ...(symbol.endsWith('.KS')?['Yahoo 지연 시세 기준']:[])].join('\n');
 }
 export async function sendTelegram(token,chatId,text,request=fetch) {
@@ -36,7 +51,7 @@ export function createMonitor({stockBars,env=process.env,request=fetch,now=Date.
   const unknown=symbols.filter(s=>!names[s]);
   const intervals=[...new Set((env.OB_ALERT_INTERVALS||'1h,4h,1d').split(',').map(s=>s.trim()).filter(Boolean))];
   if(!intervals.length||intervals.some(interval=>!['1h','4h','1d'].includes(interval)))throw Error('Invalid OB_ALERT_INTERVALS');
-  const status={enabled:env.TELEGRAM_ALERTS_ENABLED==='true',configured:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),symbols,intervals,lastCheck:null,lastSent:null,errors:{}};
+  const status={enabled:env.TELEGRAM_ALERTS_ENABLED==='true',configured:!!(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID),ifvgEnabled:env.IFVG_ALERTS_ENABLED!=='false',symbols,intervals,lastCheck:null,lastSent:null,errors:{}};
   const settings={...engine.obEngine.orderBlockSettings,swingLength:Number(env.OB_ALERT_SWING_LENGTH||10),maxATRMult:Number(env.OB_ALERT_MAX_ATR_MULT||3.5),obEndMethod:env.OB_ALERT_INVALIDATION||'Wick'};
   if(unknown.length||!Number.isInteger(settings.swingLength)||settings.swingLength<3||settings.swingLength>1000||!Number.isFinite(settings.maxATRMult)||settings.maxATRMult<=0||!['Wick','Close'].includes(settings.obEndMethod))throw Error('Invalid Order Block alert settings');
   const file=path.resolve(env.OB_ALERT_STATE_FILE||'.runtime/ob-alert-state.json');
@@ -57,6 +72,27 @@ export function createMonitor({stockBars,env=process.env,request=fetch,now=Date.
     const older=recent.length===1000?await page(recent[0].time-1):[];
     return [...older,...recent];
   }
+  async function processEvents(key,symbol,interval,latest,detect,format) {
+    try {
+      const checkpoint=state[key];
+      if(!checkpoint) {
+        state[key]={last:latest,sent:[]};
+        await save(state);
+      } else if(latest>checkpoint.last) {
+        const events=detect().filter(event=>event.formedAt>checkpoint.last&&event.formedAt<=latest);
+        for(const event of events) {
+          const id=alertKey(symbol,event,interval);
+          if(checkpoint.sent.includes(id))continue;
+          await sendTelegram(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_CHAT_ID,format(symbol,event,interval),request);
+          checkpoint.sent.push(id);checkpoint.sent=checkpoint.sent.slice(-500);
+          await save(state);status.lastSent=new Date(now()).toISOString();
+        }
+        checkpoint.last=latest;
+        await save(state);
+      }
+      delete status.errors[key];
+    }catch(error){status.errors[key]='시세 조회 또는 알림 처리 실패';log('[CRT alerts] '+key+' failed; will retry');}
+  }
   async function tick() {
     if(busy||!status.enabled||!status.configured)return;
     busy=true;
@@ -75,21 +111,11 @@ export function createMonitor({stockBars,env=process.env,request=fetch,now=Date.
           const latest=closed.at(-1).time;
           // Keep previously saved hourly checkpoints when upgrading the monitor.
           if(!state[seriesKey]&&interval==='1h'&&state[symbol])state[seriesKey]=state[symbol];
-          if(!state[seriesKey]) {
-            // First launch establishes a baseline; never send old historical zones.
-            state[seriesKey]={last:latest,sent:[]};await save(state);delete status.errors[seriesKey];continue;
+          await processEvents(seriesKey,symbol,interval,latest,()=>newOrderBlockEvents(rows,cutoff,settings),formatAlert);
+          // Establish an independent baseline when iFVG monitoring is first available.
+          if(status.ifvgEnabled&&closed.length>=150) {
+            await processEvents('ifvg:'+seriesKey,symbol,interval,latest,()=>newIfvgEvents(closed),formatIfvgAlert);
           }
-          const checkpoint=state[seriesKey];
-          if(latest<=checkpoint.last){delete status.errors[seriesKey];continue;}
-          const events=newOrderBlockEvents(rows,cutoff,settings).filter(event=>event.formedAt>checkpoint.last);
-          for(const event of events) {
-            const key=alertKey(symbol,event,interval);
-            if(checkpoint.sent.includes(key))continue;
-            await sendTelegram(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_CHAT_ID,formatAlert(symbol,event,interval),request);
-            checkpoint.sent.push(key);checkpoint.sent=checkpoint.sent.slice(-500);
-            await save(state);status.lastSent=new Date(now()).toISOString();
-          }
-          checkpoint.last=latest;await save(state);delete status.errors[seriesKey];
         }catch(error){status.errors[seriesKey]='시세 조회 또는 알림 처리 실패';log('[OB alerts] '+seriesKey+' failed; will retry');}
         }
       }
