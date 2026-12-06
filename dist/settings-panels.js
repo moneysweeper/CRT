@@ -7,7 +7,8 @@ const settingPriceChoices=[['close','종가'],['open','시가'],['high','고가'
 const oscillatorColorFields=[settingColor('bullColor','상승 지표선 색상'),settingColor('bearColor','하락 지표선 색상'),settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),settingColor('upperFill','상단 초과 영역 색상'),settingColor('lowerFill','하단 미만 영역 색상')]
 const ifvgSettings={
   maxBoxAge:1000,lowerTimeframe:'5m',preventOverlap:true,showBull:true,showBear:true,
-  showGapZone:true,textSize:'Tiny',bullColor:'#00ffbb',bearColor:'#ff1100'
+  showGapZone:true,textSize:'Tiny',bullColor:'#00ffbb',bearColor:'#ff1100',
+  originalZoneColor:'#434b58',originalMidlineColor:'#434b58',originalMidlineStyle:'dashed'
 }
 const ifvgTimeframes = {'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440,'1w':10080}
 const additionalSettingsPanels={
@@ -17,6 +18,9 @@ const additionalSettingsPanels={
     settingBoolean('preventOverlap','영역 겹침 방지'),
     settingBoolean('showBull','상승 FVG 표시'),settingBoolean('showBear','하락 FVG 표시'),
     settingBoolean('showGapZone','원본 갭 영역 표시'),
+    settingColor('originalMidlineColor','반전 후 중앙선 색상'),
+    settingSelect('originalMidlineStyle','반전 후 중앙선 종류',[['solid','실선'],['dashed','파선'],['dotted','점선']]),
+    settingColor('originalZoneColor','반전 후 왼쪽 영역 색상'),
     settingSelect('textSize','거래량 글자 크기',['Auto','Tiny','Small','Medium','Large'].map(value=>[value,value])),
     settingColor('bullColor','상승 색상'),settingColor('bearColor','하락 색상')
   ]},
