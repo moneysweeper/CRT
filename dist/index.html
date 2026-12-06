@@ -123,14 +123,13 @@ a{color:inherit}
 <div class="indicators">
 <label><input id="order-block" type="checkbox" checked><span id="ob-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="ob-settings" title="클릭하여 Order Block 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">Order Block</span></label>
 <label><input id="extended-order-block" type="checkbox"><span data-settings-panel="extended-ob" role="button" tabindex="0" aria-haspopup="dialog">Order Block 확장</span></label>
-<label><input id="fvg-toggle" type="checkbox"><span data-settings-panel="fvg" role="button" tabindex="0" aria-haspopup="dialog">FVG</span></label>
+<label title="Inversion Fair Value Gap Signals © AlgoAlpha · MPL 2.0"><input id="ifvg-toggle" type="checkbox"><span data-settings-panel="ifvg" role="button" tabindex="0" aria-haspopup="dialog">iFVG</span></label>
 <label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked><span data-settings-panel="ict" role="button" tabindex="0" aria-haspopup="dialog">ICT Concept</span></label>
 <label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
 <label><input id="macd-toggle" type="checkbox" checked><span data-settings-panel="macd" role="button" tabindex="0" aria-haspopup="dialog">MACD</span></label>
 <label><input id="rsi-toggle" type="checkbox" checked><span data-settings-panel="rsi" role="button" tabindex="0" aria-haspopup="dialog">RSI</span></label>
 <label><input id="cci-toggle" type="checkbox" checked><span data-settings-panel="cci" role="button" tabindex="0" aria-haspopup="dialog">CCI</span></label>
 <label title="Fibonacci Golden Wave © fluxchart · MPL 2.0"><input id="fibonacci-toggle" type="checkbox" checked><span id="fibonacci-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="fibonacci-settings" title="클릭하여 Fibonacci 설정">Fibonacci</span></label>
-<label title="RSI (Kernel Optimized) © Flux Charts · CC BY-NC-SA 4.0"><input id="rsi-opt-toggle" type="checkbox" checked><span id="rsi-ko-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="rsi-ko-settings" title="클릭하여 RSI (KO) 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">RSI (KO)</span></label>
 </div>
 
 <div class="grid">
@@ -205,18 +204,13 @@ a{color:inherit}
 <div class="ma-actions"><button type="button" id="ob-cancel">취소</button><button type="submit">적용</button></div>
 </form>
 </dialog>
-<dialog class="ma-dialog" id="rsi-ko-settings" aria-labelledby="rsi-ko-settings-title">
-<h2 id="rsi-ko-settings-title">RSI (KO) 설정</h2>
-<form id="rsi-ko-settings-form"><div id="rsi-ko-fields"></div>
-<div class="ma-actions"><button type="button" id="rsi-ko-cancel">취소</button><button type="submit">적용</button></div>
-</form></dialog>
 <script src="order-block.js"></script>
 <script src="oscillators.js"></script>
 <script src="cci.js"></script>
 <script src="vwap.js"></script>
 <script src="ict-concepts.js"></script>
 <script src="fibonacci.js"></script>
-<script src="rsi-optimized.js"></script>
+<script src="ifvg.js"></script>
 <script src="settings-panels.js"></script>
 <script>
 const pairs = [['1w','4h'], ['1d','1h'], ['4h','15m'], ['1h','5m']]
@@ -237,14 +231,6 @@ const preferenceNumber = (min,max,integer=false) => value => typeof value === 'n
 const preferenceChoice = choices => value => choices.includes(value)
 const preferenceBoolean = value => typeof value === 'boolean'
 const indicatorPreferences = {
-  'rsi-ko':{settings:optimizedRsiSettings,validate:{
-    length:preferenceNumber(2,100,true),source:preferenceChoice(['close','open','high','low','hlc3','hl2','ohlc4']),
-    highPivotLength:preferenceNumber(2,100,true),lowPivotLength:preferenceNumber(2,100,true),
-    bandwidth:preferenceNumber(0.1,10),bins:preferenceNumber(10,200,true),threshold:preferenceNumber(0.01,0.99),
-    cooldown:preferenceNumber(0,100,true),sampleLimit:preferenceNumber(10,300,true),
-    bullColor:validPreferenceColor,bearColor:validPreferenceColor,backgroundColor:validPreferenceColor,textColor:validPreferenceColor,
-    showLabels:preferenceBoolean,showDashboard:preferenceBoolean
-  }},
   'order-block':{settings:orderBlockSettings,validate:{
     bullColor:validPreferenceColor,bearColor:validPreferenceColor,
     textColor:value => typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value),
@@ -294,18 +280,17 @@ const vwapToggle = document.querySelector('#vwap-toggle')
 const ictToggle = document.querySelector('#ict-toggle')
 const cciToggle = document.querySelector('#cci-toggle')
 const fibonacciToggle = document.querySelector('#fibonacci-toggle')
-const rsiOptToggle = document.querySelector('#rsi-opt-toggle')
 const rsiToggle = document.querySelector('#rsi-toggle')
 const macdToggle = document.querySelector('#macd-toggle')
 const chartExpand = document.querySelector('#chart-expand')
 const orderBlockToggle = document.querySelector('#order-block')
 const extendedOrderBlockToggle = document.querySelector('#extended-order-block')
-const fvgToggle = document.querySelector('#fvg-toggle')
+const ifvgToggle = document.querySelector('#ifvg-toggle')
 const indicatorVisibilityKey = 'crt-indicator-visibility-v1'
 const indicatorVisibilityToggles = {
-  orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,fvg:fvgToggle,
+  orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,ifvg:ifvgToggle,
   ict:ictToggle,vwap:vwapToggle,macd:macdToggle,rsi:rsiToggle,cci:cciToggle,
-  fibonacci:fibonacciToggle,optimizedRsi:rsiOptToggle
+  fibonacci:fibonacciToggle
 }
 function restoreIndicatorVisibility() {
   try {
@@ -502,48 +487,6 @@ function drawMovingAverages(ctx, series, x, y) {
   ctx.lineWidth = 1
 }
 
-function calculateFairValueGaps(candles, firstVisibleTime, timestamp, settings) {
-  const gaps = []
-  for (let index = 2; index < candles.length; index++) {
-    const candle = candles[index]
-    if (candle.closeTime > timestamp) break
-    for (const gap of gaps) {
-      if (gap.end !== null) continue
-      const price = settings.fillMethod === 'close' ? candle.close : gap.bullish ? candle.low : candle.high
-      if (gap.bullish ? price <= gap.bottom : price >= gap.top) gap.end = candle.time
-    }
-    const first = candles[index-2]
-    const bullish = candle.low > first.high
-    if (!bullish && candle.high >= first.low) continue
-    const top = bullish ? candle.low : first.low
-    const bottom = bullish ? first.high : candle.high
-    if (top-bottom < Math.abs(bottom)*settings.minGapPercent/100) continue
-    gaps.push({start:first.time,end:null,bullish,top,bottom})
-  }
-  const visible = gaps.filter(gap => gap.end === null || (settings.showFilled && gap.end >= firstVisibleTime))
-  return [true,false].flatMap(bullish => visible.filter(gap => gap.bullish === bullish).slice(-settings.zoneCount))
-}
-
-function drawFairValueGaps(ctx, candles, rows, plot, step, y) {
-  const gaps = calculateFairValueGaps(candles,rows[0].time,Date.now(),fvgSettings)
-  const indices = new Map(rows.map(({time},index) => [time,index]))
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(plot.left,plot.top,plot.right-plot.left,plot.bottom-plot.top)
-  ctx.clip()
-  for (const gap of gaps) {
-    const left = plot.left+step*(indices.get(gap.start) ?? 0)
-    const right = gap.end === null ? plot.right : plot.left+step*(indices.get(gap.end)+1)
-    const top = y(gap.top)
-    const height = y(gap.bottom)-top
-    const color = gap.bullish ? fvgSettings.bullColor : fvgSettings.bearColor
-    ctx.globalAlpha = fvgSettings.opacity/100
-    ctx.fillStyle = color
-    ctx.fillRect(left,top,right-left,height)
-  }
-  ctx.restore()
-}
-
 function draw(panel) {
   if (panel === panels[1] && rightChartPanel.hidden) return
   const {canvas, rows, hover, dateLabel, readout, previous, movingAverages} = panel
@@ -611,7 +554,7 @@ function draw(panel) {
     if (zones?.length) drawOrderBlocks(ctx,zones,rows,plot,step,y,labels[interval],formatVolume,extended ? extendedOrderBlockSettings : orderBlockSettings)
   }
   if (ictToggle.checked) drawIctConcepts(ctx,panel.ict,rows,plot,step,y)
-  if (fvgToggle.checked) drawFairValueGaps(ctx,panel.fibonacciHistory ?? rows,rows,plot,step,y)
+  if (ifvgToggle.checked) drawInversionGaps(ctx,panel.ifvg,plot,step,y,palette.label)
   if (fibonacci.length) drawFibonacci(ctx,fibonacci,x,y)
   for (let i=0; i<=5; i++) {
     const value = low + (high-low)*i/5
@@ -727,7 +670,6 @@ function draw(panel) {
   displayChange(panel.closeChange,relativeChange(candle.close,priorCandle?.close),true)
   displayChange(panel.volumeChange,relativeChange(candle.volume,priorCandle?.volume),true)
   panel.plot = {left:plot.left,step,showPriceLabels}
-  if (rsiOptToggle.checked) drawOptimizedRsi(ctx,panel.optimizedRsi,rows,plot,step,y)
   drawOscillators(panel)
 }
 
@@ -801,10 +743,76 @@ async function refreshExtendedOrderBlocks(interval, symbol, timestamp, request) 
   })
 }
 
+async function fetchIfvgVolume(symbol, timeframe, candle, signal) {
+  const duration = ifvgTimeframes[timeframe]*60000
+  const start = candle.time-25*duration
+  const endTime = candle.closeTime
+  const intrabars = []
+  if (isStock(symbol)) {
+    const limit = Math.ceil((endTime-start+1)/duration)
+    const rows = await fetchCandles(symbol,timeframe,signal,{endTime,limit:String(limit)},true)
+    intrabars.push(...rows.filter(row => row.time >= start))
+  } else {
+    for (let startTime = start; startTime <= endTime;) {
+      const rows = await fetchCandles(symbol,timeframe,signal,{startTime,endTime,limit:'1000'},true)
+      intrabars.push(...rows)
+      if (rows.length < 1000) break
+      startTime = rows.at(-1).time+1
+    }
+  }
+  return intrabars.some(row => row.time >= candle.time) ? splitIfvgVolume(intrabars,candle.time) : null
+}
+
+async function refreshIfvg(panel, candles, symbol, timestamp, request) {
+  const result = calculateInversionGaps(candles,ifvgSettings)
+  result.visibleStart = candles.length-panel.rows.length
+  result.volumes = new Map()
+  panel.ifvg = result
+
+  const confirmed = candles.findLast(candle => candle.closeTime <= timestamp)
+  if (confirmed) {
+    const previous = panel.ifvgConfirmedTime ?? confirmed.time
+    panel.ifvgConfirmedTime = confirmed.time
+    for (const event of result.events) {
+      if (event.time <= previous || event.closeTime > timestamp) continue
+      document.dispatchEvent(new CustomEvent('crt:ifvg-alert',{detail:{...event,symbol,interval:panel.interval}}))
+    }
+  }
+  draw(panel)
+
+  const timeframe = ifvgSettings.lowerTimeframe
+  if (ifvgTimeframes[timeframe] > ifvgTimeframes[panel.interval] ||
+      (isStock(symbol) && (timeframe === '1m' || timeframe === '3m'))) return
+  const zones = [...result.gaps,...result.inversions].filter(zone => zone.right >= result.visibleStart)
+  const indices = [...new Set(zones.flatMap(zone => [zone.volumeIndex-1,zone.volumeIndex-2]))]
+  const cache = panel.ifvgVolumeCache ??= new Map()
+  const keep = new Set(indices.map(index => candles[index].time))
+  for (const time of cache.keys()) if (!keep.has(time)) cache.delete(time)
+
+  let next = 0
+  const readVolumes = async () => {
+    while (next < indices.length && activeRequest === request && !request.signal.aborted) {
+      const index = indices[next++]
+      const candle = candles[index]
+      let volume = cache.get(candle.time)
+      if (!cache.has(candle.time)) {
+        volume = await fetchIfvgVolume(symbol,timeframe,candle,request.signal)
+        if (activeRequest !== request) return
+        cache.set(candle.time,volume)
+      }
+      if (volume) result.volumes.set(index,volume)
+    }
+  }
+  const reads = await Promise.allSettled(Array.from({length:Math.min(4,indices.length)},readVolumes))
+  const failed = reads.find(read => read.status === 'rejected')
+  if (failed) throw failed.reason
+}
+
 async function refreshPriceOverlays(panel, symbol, timestamp, request) {
   const {rows,interval} = panel
   const start = rows[0].time
-  const target = (rsiOptToggle.checked ? 5000 : 3000)-rows.length
+  const ifvgHistory = ifvgToggle.checked ? ifvgSettings.maxBoxAge*2+150 : 0
+  const target = Math.max(3000,ifvgHistory)-rows.length
   let history = panel.ictHistory
   if (history?.start !== start) {
     history = {start,rows:[],hasMore:true}
@@ -821,7 +829,7 @@ async function refreshPriceOverlays(panel, symbol, timestamp, request) {
   if (activeRequest !== request) return
   const all = [...history.rows,...rows]
   if (ictToggle.checked) panel.ict = calculateIctConcepts(all)
-  if (rsiOptToggle.checked) panel.optimizedRsi = calculateOptimizedRsi(all,timestamp)
+  if (ifvgToggle.checked) await refreshIfvg(panel,all,symbol,timestamp,request)
 }
 
 async function load(reset = false) {
@@ -863,7 +871,9 @@ async function load(reset = false) {
       panel.orderHistory = null
       panel.ictHistory = null
       panel.ict = null
-      panel.optimizedRsi = null
+      panel.ifvg = null
+      panel.ifvgConfirmedTime = null
+      panel.ifvgVolumeCache = null
       displayReference(panel,null)
       panel.message = '캔들 데이터를 불러오는 중…'
       draw(panel)
@@ -920,14 +930,14 @@ async function load(reset = false) {
     updated.dateTime = now.toISOString()
     updated.textContent = formatTimestamp(now)
     status.textContent = ''
-    if (orderBlockToggle.checked || extendedOrderBlockToggle.checked || ictToggle.checked || rsiOptToggle.checked) {
+    if (orderBlockToggle.checked || extendedOrderBlockToggle.checked || ictToggle.checked || ifvgToggle.checked) {
       const extra = extendedOrderBlockToggle.checked ? extendedIntervals[intervals[0]] : []
       const native = panels.filter(panel => orderBlockToggle.checked)
       const additional = extra
       const results = await Promise.allSettled([
         ...native.map(panel => refreshOrderBlocks(panel,symbol,asOf,request)),
         ...additional.map(interval => refreshExtendedOrderBlocks(interval,symbol,asOf,request)),
-        ...(ictToggle.checked || rsiOptToggle.checked ? panels.map(panel => refreshPriceOverlays(panel,symbol,asOf,request)) : [])
+        ...(ictToggle.checked || ifvgToggle.checked ? panels.map(panel => refreshPriceOverlays(panel,symbol,asOf,request)) : [])
       ])
       if (activeRequest !== request) return
       panels.forEach(draw)
@@ -1206,94 +1216,6 @@ document.querySelector('#ob-settings-form').addEventListener('submit',event => {
   obDialog.close()
   load(true)
 })
-const koDialog = document.querySelector('#rsi-ko-settings')
-const koFields = {}
-const koColors = []
-const koFieldContainer = document.querySelector('#rsi-ko-fields')
-for (const [key,label] of [['bullColor','상승 신호 색상'],['bearColor','하락 신호 색상'],['backgroundColor','정보창 배경색'],['textColor','텍스트 색상']]) {
-  const row = document.createElement('div')
-  row.className = 'fib-field'
-  const caption = document.createElement('span')
-  caption.textContent = label
-  const input = document.createElement('input')
-  input.type = 'hidden'
-  koFields[key] = input
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.setAttribute('aria-label',label+' 선택')
-  const palette = document.createElement('div')
-  palette.className = 'ma-palette'
-  palette.id = 'ko-palette-'+key
-  palette.hidden = true
-  palette.setAttribute('aria-label',label+' 팔레트')
-  button.setAttribute('aria-controls',palette.id)
-  button.setAttribute('aria-expanded','false')
-  const update = () => {
-    button.textContent = '색상 선택 '+input.value.toUpperCase()
-    button.style.borderLeft = '18px solid '+input.value
-    for (const swatch of palette.children) swatch.setAttribute('aria-pressed',String(swatch.dataset.color === input.value.toLowerCase()))
-  }
-  for (const color of fibonacciPaletteColors) {
-    const swatch = document.createElement('button')
-    swatch.type = 'button'
-    swatch.dataset.color = color
-    swatch.style.backgroundColor = color
-    positionPaletteSwatch(swatch,palette.children.length)
-    swatch.title = color.toUpperCase()
-    swatch.setAttribute('aria-label',color.toUpperCase())
-    swatch.addEventListener('click',() => {
-      input.value = color; update(); palette.hidden = true
-      button.setAttribute('aria-expanded','false'); button.focus()
-    })
-    palette.append(swatch)
-  }
-  button.addEventListener('click',() => {
-    palette.hidden = !palette.hidden
-    button.setAttribute('aria-expanded',String(!palette.hidden))
-  })
-  row.append(caption,input,button)
-  koFieldContainer.append(row,palette)
-  koColors.push({update,palette,button})
-}
-const koDefinitions = [
-  ['length','RSI 기간',2,100,1],['highPivotLength','고점 피벗 길이',2,100,1],['lowPivotLength','저점 피벗 길이',2,100,1],
-  ['bandwidth','KDE 대역폭',0.1,10,'any'],['bins','KDE 구간 수',10,200,1],
-  ['threshold','활성 임계값 (0.01~0.99)',0.01,0.99,0.01],['cooldown','라벨 간격 (봉)',0,100,1],['sampleLimit','피벗 표본 제한',10,300,1]
-]
-for (const [key,label,min,max,step] of koDefinitions) {
-  const row = document.createElement('label');row.className = 'fib-field'
-  const input = document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.required=true
-  row.append(label,input);koFields[key]=input;koFieldContainer.append(row)
-}
-const koSourceRow = document.createElement('label');koSourceRow.className='fib-field'
-const koSource = document.createElement('select')
-for (const [value,label] of [['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]) {
-  const option = document.createElement('option');option.value=value;option.textContent=label;koSource.append(option)
-}
-koSourceRow.append('RSI 가격 기준',koSource);koFields.source=koSource;koFieldContainer.append(koSourceRow)
-for (const [key,label] of [['showLabels','신호 라벨 표시'],['showDashboard','정보창 표시']]) {
-  const row=document.createElement('label');row.className='fib-field'
-  const input=document.createElement('input');input.type='checkbox';koFields[key]=input;row.append(label,input);koFieldContainer.append(row)
-}
-function openKoSettings() {
-  for (const [key,input] of Object.entries(koFields)) {
-    if (input.type === 'checkbox') input.checked=optimizedRsiSettings[key]
-    else input.value=optimizedRsiSettings[key]
-  }
-  for (const color of koColors) {color.update();color.palette.hidden=true;color.button.setAttribute('aria-expanded','false')}
-  koDialog.showModal()
-}
-const koTrigger=document.querySelector('#rsi-ko-settings-trigger')
-koTrigger.addEventListener('click',event=>{event.preventDefault();openKoSettings()})
-koTrigger.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openKoSettings()}})
-document.querySelector('#rsi-ko-cancel').addEventListener('click',()=>koDialog.close())
-document.querySelector('#rsi-ko-settings-form').addEventListener('submit',event=>{
-  event.preventDefault()
-  for(const [key,input] of Object.entries(koFields))optimizedRsiSettings[key]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value
-  saveIndicatorPreferences('rsi-ko')
-  koDialog.close()
-  load(true)
-})
 const maDialog = document.querySelector('#ma-settings')
 const maRows = document.querySelector('#ma-settings-rows')
 for (const [period,color,width] of movingAverageStyles) {
@@ -1418,17 +1340,17 @@ buttons.forEach(button => button.addEventListener('click',() => {
 }))
 menu.addEventListener('change',() => load(true))
 vwapToggle.addEventListener('change',() => draw(panels[0]))
-fvgToggle.addEventListener('change',() => panels.forEach(draw))
+ifvgToggle.addEventListener('change',() => {
+  for (const panel of panels) panel.ifvgConfirmedTime = null
+  panels.forEach(draw)
+  if (ifvgToggle.checked) load()
+})
 ictToggle.addEventListener('change',() => {
   panels.forEach(draw)
   if (ictToggle.checked) load()
 })
 cciToggle.addEventListener('change',() => panels.forEach(drawCci))
 fibonacciToggle.addEventListener('change',() => panels.forEach(draw))
-rsiOptToggle.addEventListener('change',() => {
-  panels.forEach(draw)
-  if (rsiOptToggle.checked) load()
-})
 rsiToggle.addEventListener('change',() => panels.forEach(drawOscillators))
 macdToggle.addEventListener('change',() => panels.forEach(drawOscillators))
 rightChartToggle.addEventListener('click',() => {
