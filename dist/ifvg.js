@@ -33,7 +33,7 @@ function calculateInversionGaps(candles, settings) {
           if (!inverted) {
             const inversion = {
               top:zone.top,bottom:zone.bottom,bullish:!zone.bullish,inside:false,
-              start:index,volumeStart:index-1,volumeIndex:index,volumeInitialRight:index,
+              start:index,volumeIndex:index,
               right:index+50,lineRight:index+50,original:{...zone,right:index}
             }
             inversions.unshift(inversion)
@@ -50,7 +50,6 @@ function calculateInversionGaps(candles, settings) {
         }
         zone.right = index+50
         zone.lineRight = zone.right
-        zone.volumeInitialRight = null
       }
     }
     const earlier = candles[index-2]
@@ -61,8 +60,8 @@ function calculateInversionGaps(candles, settings) {
       const bottom = bullish ? earlier.high : candle.high
       flags.add((bullish ? 'Bullish' : 'Bearish')+' FVG')
       if (!settings.preventOverlap || ![...gaps,...inversions].some(zone => top > zone.bottom && bottom < zone.top)) {
-        gaps.unshift({top,bottom,bullish,inside:false,start:index-1,volumeStart:index-1,
-          volumeIndex:index,volumeInitialRight:index,right:index+50,lineRight:index+50})
+        gaps.unshift({top,bottom,bullish,inside:false,start:index-1,
+          volumeIndex:index,right:index+50,lineRight:index+50})
       }
     }
 
@@ -121,38 +120,37 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     ctx.stroke()
     ctx.setLineDash([])
     if (!showVolume) return
-    const recent = volumes.get(zone.volumeIndex-1)
-    const earlier = volumes.get(zone.volumeIndex-2)
-    if (!recent) return
-    const ratio = earlier ? recent.up/Math.max(Math.abs(earlier.down),0.0000001) : null
-    const midIndex = Math.trunc((zone.start+zone.right)/2)
-    const extent = midIndex-zone.start
-    const bullRight = zone.volumeInitialRight ?? (ratio === null ? null : Math.trunc(zone.start+extent*Math.min(1,ratio)))
-    const bearRight = zone.volumeInitialRight ?? (ratio === null ? null : Math.trunc(zone.start+extent*Math.min(1,1/ratio)))
-    const start = x(zone.volumeStart)
-    for (const [end,areaTop,areaBottom,areaColor] of [
-      [bullRight,top,mid,ifvgSettings.bullColor],[bearRight,mid,bottom,ifvgSettings.bearColor]
-    ]) {
-      if (end === null) continue
-      const width = x(end)-start
-      ctx.globalAlpha = 0.3
-      ctx.fillStyle = areaColor
-      ctx.fillRect(start,areaTop,width,areaBottom-areaTop)
-      ctx.globalAlpha = 0.1
-      ctx.strokeStyle = areaColor
-      ctx.strokeRect(start,areaTop,width,areaBottom-areaTop)
+    const labelRight = Math.min(right,plot.right)
+    if (labelRight <= Math.max(left,plot.left)) return
+    const graphWidth = (labelRight-left)/3
+    const split = left+graphWidth
+    const volume = volumes.get(zone.volumeIndex-1)
+    const buy = volume?.up ?? 0
+    const sell = Math.abs(volume?.down ?? 0)
+    const total = buy+sell
+    if (total > 0) {
+      ctx.globalAlpha = 0.5
+      ctx.fillStyle = ifvgSettings.bullColor
+      ctx.fillRect(left,top,graphWidth*buy/total,mid-top)
+      ctx.fillStyle = ifvgSettings.bearColor
+      ctx.fillRect(left,mid,graphWidth*sell/total,bottom-mid)
     }
     ctx.globalAlpha = 1
+    ctx.strokeStyle = '#000000'
+    ctx.beginPath()
+    ctx.moveTo(split,top)
+    ctx.lineTo(split,bottom)
+    ctx.stroke()
     ctx.fillStyle = foreground
     ctx.font = textSize+'px system-ui, sans-serif'
-    const labelRight = Math.min(right,plot.right)
-    const labelLeft = Math.max(plot.left,left+(labelRight-left)/3)
+    const labelLeft = Math.max(plot.left,split)
     const labelTop = Math.max(top,plot.top)
     const labelBottom = Math.min(bottom,plot.bottom)
     const lineHeight = textSize+3
-    const buy = '매수 '+formatVolume(recent.up)
-    const sell = '매도 '+formatVolume(Math.abs(recent.down))
-    const lines = labelBottom-labelTop >= 2*lineHeight ? [buy,sell] : [buy+'  ·  '+sell]
+    const greater = Math.max(buy,sell)
+    const percent = greater ? Math.floor(Math.min(buy,sell)/greater*100) : 0
+    const summary = formatVolume(greater)+' ('+percent+'%)'
+    const lines = !volume ? ['iFCG'] : labelBottom-labelTop >= 2*lineHeight ? [summary,'iFCG'] : [summary+' iFCG']
     if (labelBottom-labelTop < lineHeight || labelRight-labelLeft <= Math.max(...lines.map(line => ctx.measureText(line).width))+8) return
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
