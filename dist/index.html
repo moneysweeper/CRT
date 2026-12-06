@@ -790,7 +790,7 @@ async function refreshIfvg(panel, candles, symbol, timestamp, request) {
   if (ifvgTimeframes[timeframe] > ifvgTimeframes[panel.interval] ||
       (isStock(symbol) && (timeframe === '1m' || timeframe === '3m'))) return
   const zones = [...result.gaps,...result.inversions].filter(zone => zone.right >= result.visibleStart)
-  const indices = [...new Set(zones.flatMap(zone => [zone.volumeIndex-1,zone.volumeIndex-2]))]
+  const indices = [...new Set(zones.map(zone => zone.volumeIndex-1))]
   const cache = panel.ifvgVolumeCache ??= new Map()
   const keep = new Set(indices.map(index => candles[index].time))
   for (const time of cache.keys()) if (!keep.has(time)) cache.delete(time)
