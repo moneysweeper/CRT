@@ -5,14 +5,20 @@ const settingBoolean=(key,label)=>({key,label,type:'boolean'})
 const settingSelect=(key,label,choices)=>({key,label,type:'select',choices})
 const settingPriceChoices=[['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]
 const oscillatorColorFields=[settingColor('bullColor','상승 지표선 색상'),settingColor('bearColor','하락 지표선 색상'),settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),settingColor('upperFill','상단 초과 영역 색상'),settingColor('lowerFill','하단 미만 영역 색상')]
-const fvgSettings={bullColor:'#089981',bearColor:'#f23646',opacity:25,minGapPercent:0,zoneCount:5,fillMethod:'wick',showFilled:false}
+const ifvgSettings={
+  maxBoxAge:1000,lowerTimeframe:'5m',preventOverlap:true,showBull:true,showBear:true,
+  showGapZone:true,textSize:'Tiny',bullColor:'#00ffbb',bearColor:'#ff1100'
+}
+const ifvgTimeframes = {'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440,'1w':10080}
 const additionalSettingsPanels={
-  fvg:{title:'FVG 설정',settings:fvgSettings,fields:[
-    settingColor('bullColor','상승 영역 색상'),settingColor('bearColor','하락 영역 색상'),
-    settingNumber('opacity','영역 불투명도 (%)',1,100),settingNumber('minGapPercent','최소 갭 크기 (%)',0,100,0.01),
-    settingNumber('zoneCount','표시 개수 (방향별)',1,50),
-    settingSelect('fillMethod','갭 채움 기준',[['wick','꼬리 (Wick)'],['close','종가 (Close)']]),
-    settingBoolean('showFilled','채워진 영역 표시')
+  ifvg:{title:'iFVG 설정',settings:ifvgSettings,fields:[
+    settingNumber('maxBoxAge','영역 만료 봉 수',0,5000),
+    settingSelect('lowerTimeframe','거래량 하위 시간봉',Object.keys(ifvgTimeframes).map(value=>[value,value])),
+    settingBoolean('preventOverlap','영역 겹침 방지'),
+    settingBoolean('showBull','상승 FVG 표시'),settingBoolean('showBear','하락 FVG 표시'),
+    settingBoolean('showGapZone','원본 갭 영역 표시'),
+    settingSelect('textSize','거래량 글자 크기',['Auto','Tiny','Small','Medium','Large'].map(value=>[value,value])),
+    settingColor('bullColor','상승 색상'),settingColor('bearColor','하락 색상')
   ]},
   macd:{title:'MACD 설정',settings:macdSettings,fields:[
     settingColor('bullColor','MACD 상승 색상'),settingColor('bearColor','MACD 하락 색상'),settingColor('signalColor','시그널 색상'),
