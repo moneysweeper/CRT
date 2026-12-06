@@ -123,6 +123,7 @@ a{color:inherit}
 <div class="indicators">
 <label><input id="order-block" type="checkbox" checked><span id="ob-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="ob-settings" title="클릭하여 Order Block 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">Order Block</span></label>
 <label><input id="extended-order-block" type="checkbox"><span data-settings-panel="extended-ob" role="button" tabindex="0" aria-haspopup="dialog">Order Block 확장</span></label>
+<label><input id="fvg-toggle" type="checkbox"><span data-settings-panel="fvg" role="button" tabindex="0" aria-haspopup="dialog">FVG</span></label>
 <label title="ICT Concepts © LuxAlgo · CC BY-NC-SA 4.0 · JavaScript 변환"><input id="ict-toggle" type="checkbox" checked><span data-settings-panel="ict" role="button" tabindex="0" aria-haspopup="dialog">ICT Concept</span></label>
 <label><input id="vwap-toggle" type="checkbox" checked><span id="vwap-settings-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="vwap-settings" title="클릭하여 VWAP 설정" style="cursor:pointer;border-bottom:1px dotted var(--muted)">VWAP</span></label>
 <label><input id="macd-toggle" type="checkbox" checked><span data-settings-panel="macd" role="button" tabindex="0" aria-haspopup="dialog">MACD</span></label>
@@ -299,9 +300,10 @@ const macdToggle = document.querySelector('#macd-toggle')
 const chartExpand = document.querySelector('#chart-expand')
 const orderBlockToggle = document.querySelector('#order-block')
 const extendedOrderBlockToggle = document.querySelector('#extended-order-block')
+const fvgToggle = document.querySelector('#fvg-toggle')
 const indicatorVisibilityKey = 'crt-indicator-visibility-v1'
 const indicatorVisibilityToggles = {
-  orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,
+  orderBlock:orderBlockToggle,extendedOrderBlock:extendedOrderBlockToggle,fvg:fvgToggle,
   ict:ictToggle,vwap:vwapToggle,macd:macdToggle,rsi:rsiToggle,cci:cciToggle,
   fibonacci:fibonacciToggle,optimizedRsi:rsiOptToggle
 }
@@ -500,6 +502,48 @@ function drawMovingAverages(ctx, series, x, y) {
   ctx.lineWidth = 1
 }
 
+function calculateFairValueGaps(candles, firstVisibleTime, timestamp, settings) {
+  const gaps = []
+  for (let index = 2; index < candles.length; index++) {
+    const candle = candles[index]
+    if (candle.closeTime > timestamp) break
+    for (const gap of gaps) {
+      if (gap.end !== null) continue
+      const price = settings.fillMethod === 'close' ? candle.close : gap.bullish ? candle.low : candle.high
+      if (gap.bullish ? price <= gap.bottom : price >= gap.top) gap.end = candle.time
+    }
+    const first = candles[index-2]
+    const bullish = candle.low > first.high
+    if (!bullish && candle.high >= first.low) continue
+    const top = bullish ? candle.low : first.low
+    const bottom = bullish ? first.high : candle.high
+    if (top-bottom < Math.abs(bottom)*settings.minGapPercent/100) continue
+    gaps.push({start:first.time,end:null,bullish,top,bottom})
+  }
+  const visible = gaps.filter(gap => gap.end === null || (settings.showFilled && gap.end >= firstVisibleTime))
+  return [true,false].flatMap(bullish => visible.filter(gap => gap.bullish === bullish).slice(-settings.zoneCount))
+}
+
+function drawFairValueGaps(ctx, candles, rows, plot, step, y) {
+  const gaps = calculateFairValueGaps(candles,rows[0].time,Date.now(),fvgSettings)
+  const indices = new Map(rows.map(({time},index) => [time,index]))
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(plot.left,plot.top,plot.right-plot.left,plot.bottom-plot.top)
+  ctx.clip()
+  for (const gap of gaps) {
+    const left = plot.left+step*(indices.get(gap.start) ?? 0)
+    const right = gap.end === null ? plot.right : plot.left+step*(indices.get(gap.end)+1)
+    const top = y(gap.top)
+    const height = y(gap.bottom)-top
+    const color = gap.bullish ? fvgSettings.bullColor : fvgSettings.bearColor
+    ctx.globalAlpha = fvgSettings.opacity/100
+    ctx.fillStyle = color
+    ctx.fillRect(left,top,right-left,height)
+  }
+  ctx.restore()
+}
+
 function draw(panel) {
   if (panel === panels[1] && rightChartPanel.hidden) return
   const {canvas, rows, hover, dateLabel, readout, previous, movingAverages} = panel
@@ -567,6 +611,7 @@ function draw(panel) {
     if (zones?.length) drawOrderBlocks(ctx,zones,rows,plot,step,y,labels[interval],formatVolume,extended ? extendedOrderBlockSettings : orderBlockSettings)
   }
   if (ictToggle.checked) drawIctConcepts(ctx,panel.ict,rows,plot,step,y)
+  if (fvgToggle.checked) drawFairValueGaps(ctx,panel.fibonacciHistory ?? rows,rows,plot,step,y)
   if (fibonacci.length) drawFibonacci(ctx,fibonacci,x,y)
   for (let i=0; i<=5; i++) {
     const value = low + (high-low)*i/5
@@ -1373,6 +1418,7 @@ buttons.forEach(button => button.addEventListener('click',() => {
 }))
 menu.addEventListener('change',() => load(true))
 vwapToggle.addEventListener('change',() => draw(panels[0]))
+fvgToggle.addEventListener('change',() => panels.forEach(draw))
 ictToggle.addEventListener('change',() => {
   panels.forEach(draw)
   if (ictToggle.checked) load()
