@@ -1,4 +1,4 @@
-# 1시간봉·4시간봉·일봉 신규 Order Block 텔레그램 알림
+# 1시간봉·4시간봉·일봉 Order Block 및 iFVG 텔레그램 알림
 
 Render Web Service의 Environment에 직접 입력하세요. 토큰을 GitHub에 올리지 마세요.
 
@@ -7,6 +7,7 @@ Render Web Service의 Environment에 직접 입력하세요. 토큰을 GitHub에
 | TELEGRAM_ALERTS_ENABLED | true |
 | TELEGRAM_BOT_TOKEN | BotFather에서 발급한 새 봇 토큰 |
 | TELEGRAM_CHAT_ID | 알림을 받을 chat.id |
+| IFVG_ALERTS_ENABLED | 기본 true. false를 입력하면 iFVG 감시를 끕니다 |
 | OB_ALERT_SYMBOLS | 기본값 BTCUSDT,ETHUSDT,SOLUSDT,ADAUSDT,NEARUSDT,005930.KS,066570.KS |
 | OB_ALERT_POLL_SECONDS | 기본 60초, 최소 30초 |
 | OB_ALERT_INTERVALS | 기본 1h,4h,1d (쉼표로 구분) |
@@ -25,6 +26,9 @@ lastCheck, lastSent, errors를 확인하세요. 이 응답에는 토큰·채팅 
 OB_ALERT_SYMBOLS의 모든 종목을 검사합니다. 빈 값이면 기본 7개 종목입니다.
 알림 대상은 실제 생성된 원본 OB입니다. 기존 OB 병합·재표시를 새 OB로 취급하지 않습니다.
 각 시간봉이 확정된 후 계산하며 상·하방 모두 알립니다. 메시지에는 발생한 시간봉을 표시합니다.
+iFVG는 같은 주기로 확인하며, 마감된 봉에서 기존 FVG가 반전되어 새 상승 또는 하락 iFVG가 성립할 때만 알립니다.
+일반 FVG 발생, iFVG 재진입·거절·무효화는 알림 대상에서 제외합니다.
+iFVG는 종목과 시간봉별로 독립적인 발송 기록을 사용합니다.
 주식은 지연 시세로 늦게 도착합니다. 일봉은 암호화폐 UTC 기준, 국내 주식 KST 정규장 기준입니다.
 브라우저 팝업의 설정은 개인 화면용이고 서버 알림은 위 환경변수로 설정합니다.
 
