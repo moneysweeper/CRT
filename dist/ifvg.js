@@ -100,7 +100,8 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   const x = index => plot.left+step*(index-visibleStart+0.5)
   const format = new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2})
   const textSize = {Auto:10,Tiny:9,Small:10,Medium:12,Large:14}[ifvgSettings.textSize]
-  const drawZone = (zone, color, fill, showVolume) => {
+  const linePatterns = {solid:[],dashed:[5,4],dotted:[1,3]}
+  const drawZone = (zone, color, fill, showVolume, lineColor = color, linePattern = linePatterns.dashed) => {
     const left = x(zone.start), right = x(zone.right)
     const top = y(zone.top), bottom = y(zone.bottom), mid = y((zone.top+zone.bottom)/2)
     if (fill) {
@@ -112,9 +113,9 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
       ctx.strokeRect(left,top,right-left,bottom-top)
     }
     ctx.globalAlpha = 1
-    ctx.strokeStyle = color
+    ctx.strokeStyle = lineColor
     ctx.lineWidth = 1
-    ctx.setLineDash([5,4])
+    ctx.setLineDash(linePattern)
     ctx.beginPath()
     ctx.moveTo(left,mid)
     ctx.lineTo(x(zone.lineRight),mid)
@@ -156,7 +157,8 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   ctx.clip()
   for (const zone of [...gaps].reverse()) drawZone(zone,foreground,ifvgSettings.showGapZone,true)
   for (const zone of [...inversions].reverse()) {
-    drawZone(zone.original,foreground,ifvgSettings.showGapZone,false)
+    drawZone(zone.original,ifvgSettings.originalZoneColor,ifvgSettings.showGapZone,false,
+      ifvgSettings.originalMidlineColor,linePatterns[ifvgSettings.originalMidlineStyle])
     drawZone(zone,zone.bullish ? ifvgSettings.bullColor : ifvgSettings.bearColor,true,true)
   }
   ctx.font = '12px system-ui, sans-serif'
