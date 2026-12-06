@@ -5,7 +5,15 @@ const settingBoolean=(key,label)=>({key,label,type:'boolean'})
 const settingSelect=(key,label,choices)=>({key,label,type:'select',choices})
 const settingPriceChoices=[['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]
 const oscillatorColorFields=[settingColor('bullColor','상승 지표선 색상'),settingColor('bearColor','하락 지표선 색상'),settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),settingColor('upperFill','상단 초과 영역 색상'),settingColor('lowerFill','하단 미만 영역 색상')]
+const fvgSettings={bullColor:'#089981',bearColor:'#f23646',opacity:25,minGapPercent:0,zoneCount:5,fillMethod:'wick',showFilled:false}
 const additionalSettingsPanels={
+  fvg:{title:'FVG 설정',settings:fvgSettings,fields:[
+    settingColor('bullColor','상승 영역 색상'),settingColor('bearColor','하락 영역 색상'),
+    settingNumber('opacity','영역 불투명도 (%)',1,100),settingNumber('minGapPercent','최소 갭 크기 (%)',0,100,0.01),
+    settingNumber('zoneCount','표시 개수 (방향별)',1,50),
+    settingSelect('fillMethod','갭 채움 기준',[['wick','꼬리 (Wick)'],['close','종가 (Close)']]),
+    settingBoolean('showFilled','채워진 영역 표시')
+  ]},
   macd:{title:'MACD 설정',settings:macdSettings,fields:[
     settingColor('bullColor','MACD 상승 색상'),settingColor('bearColor','MACD 하락 색상'),settingColor('signalColor','시그널 색상'),
     settingColor('positiveHistogram','양수 히스토그램 색상'),settingColor('negativeHistogram','음수 히스토그램 색상'),
