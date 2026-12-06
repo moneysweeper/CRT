@@ -99,15 +99,16 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   const x = index => plot.left+step*(index-visibleStart+0.5)
   const textSize = {Auto:10,Tiny:9,Small:10,Medium:12,Large:14}[ifvgSettings.textSize]
   const linePatterns = {solid:[],dashed:[5,4],dotted:[1,3]}
-  const drawZone = (zone, {color,fill,showVolume,inverted=false,lineColor=color,linePattern=linePatterns.dashed}) => {
+  const opacity = transparency => (100-transparency)/100
+  const drawZone = (zone, {color,fill,showVolume,inverted=false,lineColor,linePattern,areaTransparency,lineTransparency}) => {
     const left = x(zone.start), right = x(zone.right)
     const top = y(zone.top), bottom = y(zone.bottom), mid = y((zone.top+zone.bottom)/2)
     if (fill) {
-      ctx.globalAlpha = 0.1
+      ctx.globalAlpha = opacity(areaTransparency)
       ctx.fillStyle = color
       ctx.fillRect(left,top,right-left,bottom-top)
     }
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = opacity(lineTransparency)
     ctx.strokeStyle = lineColor
     ctx.lineWidth = 1
     ctx.setLineDash(linePattern)
@@ -126,18 +127,20 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     const sell = Math.abs(volume?.down ?? 0)
     const total = buy+sell
     if (total > 0) {
-      ctx.globalAlpha = 0.5
+      ctx.globalAlpha = opacity(ifvgSettings.buyVolumeTransparency)
       ctx.fillStyle = ifvgSettings.bullColor
       ctx.fillRect(left,top,graphWidth*buy/total,mid-top)
+      ctx.globalAlpha = opacity(ifvgSettings.sellVolumeTransparency)
       ctx.fillStyle = ifvgSettings.bearColor
       ctx.fillRect(left,mid,graphWidth*sell/total,bottom-mid)
     }
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = opacity(ifvgSettings.dividerTransparency)
     ctx.strokeStyle = '#000000'
     ctx.beginPath()
     ctx.moveTo(split,top)
     ctx.lineTo(split,bottom)
     ctx.stroke()
+    ctx.globalAlpha = opacity(ifvgSettings.textTransparency)
     ctx.fillStyle = foreground
     ctx.font = textSize+'px system-ui, sans-serif'
     const labelLeft = Math.max(plot.left,split)
@@ -149,6 +152,7 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     const summary = formatVolume(greater)+' ('+percent+'%)'
     const name = inverted ? 'iFVG' : 'FVG'
     const nameColor = inverted ? ifvgSettings.bearColor : foreground
+    const nameOpacity = opacity(inverted ? ifvgSettings.inversionTextTransparency : ifvgSettings.textTransparency)
     const labelHeight = labelBottom-labelTop
     const labelWidth = labelRight-labelLeft-8
     if (labelHeight < lineHeight || ctx.measureText(name).width > labelWidth) return
@@ -159,6 +163,7 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     const summaryWidth = ctx.measureText(summary).width
     if (volume && labelHeight >= 2*lineHeight && summaryWidth <= labelWidth) {
       ctx.fillText(summary,centerX,centerY-lineHeight/2)
+      ctx.globalAlpha = nameOpacity
       ctx.fillStyle = nameColor
       ctx.fillText(name,centerX,centerY+lineHeight/2)
       return
@@ -167,10 +172,12 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     const nameWidth = ctx.measureText(name).width
     if (volume && prefixWidth+nameWidth <= labelWidth) {
       ctx.fillText(summary,centerX+(summaryWidth-prefixWidth-nameWidth)/2,centerY)
+      ctx.globalAlpha = nameOpacity
       ctx.fillStyle = nameColor
       ctx.fillText(name,centerX+prefixWidth/2,centerY)
       return
     }
+    ctx.globalAlpha = nameOpacity
     ctx.fillStyle = nameColor
     ctx.fillText(name,centerX,centerY)
   }
@@ -179,17 +186,24 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   ctx.beginPath()
   ctx.rect(plot.left,plot.top,plot.right-plot.left,plot.bottom-plot.top)
   ctx.clip()
-  for (const zone of [...gaps].reverse()) drawZone(zone,{color:foreground,fill:ifvgSettings.showGapZone,showVolume:true})
+  for (const zone of [...gaps].reverse()) {
+    drawZone(zone,{color:ifvgSettings.gapColor,fill:ifvgSettings.showGapZone,showVolume:true,
+      lineColor:ifvgSettings.gapMidlineColor,linePattern:linePatterns[ifvgSettings.gapMidlineStyle],
+      areaTransparency:ifvgSettings.gapTransparency,lineTransparency:ifvgSettings.gapMidlineTransparency})
+  }
   for (const zone of [...inversions].reverse()) {
     drawZone(zone.original,{color:ifvgSettings.originalZoneColor,fill:ifvgSettings.showGapZone,showVolume:false,
-      lineColor:ifvgSettings.originalMidlineColor,linePattern:linePatterns[ifvgSettings.originalMidlineStyle]})
+      lineColor:ifvgSettings.originalMidlineColor,linePattern:linePatterns[ifvgSettings.originalMidlineStyle],
+      areaTransparency:ifvgSettings.originalZoneTransparency,lineTransparency:ifvgSettings.originalMidlineTransparency})
     drawZone(zone,{color:zone.bullish ? ifvgSettings.bullColor : ifvgSettings.bearColor,fill:true,showVolume:true,
-      inverted:true,lineColor:ifvgSettings.bearColor,linePattern:linePatterns.solid})
+      inverted:true,lineColor:ifvgSettings.bearColor,linePattern:linePatterns.solid,
+      areaTransparency:zone.bullish ? ifvgSettings.bullZoneTransparency : ifvgSettings.bearZoneTransparency,
+      lineTransparency:ifvgSettings.inversionMidlineTransparency})
   }
   ctx.font = '12px system-ui, sans-serif'
   ctx.textAlign = 'center'
   for (const signal of signals) {
-    ctx.globalAlpha = signal.inverted ? 0.7 : 0.5
+    ctx.globalAlpha = opacity(signal.inverted ? ifvgSettings.inversionSignalTransparency : ifvgSettings.gapSignalTransparency)
     ctx.fillStyle = !signal.inverted ? foreground : signal.bullish ? ifvgSettings.bullColor : ifvgSettings.bearColor
     ctx.textBaseline = signal.bullish ? 'top' : 'bottom'
     ctx.fillText(signal.bullish ? (signal.inverted ? '▲' : '△') : (signal.inverted ? '▼' : '▽'),x(signal.index),y(signal.price))
