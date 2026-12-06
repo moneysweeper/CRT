@@ -99,16 +99,13 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   const x = index => plot.left+step*(index-visibleStart+0.5)
   const textSize = {Auto:10,Tiny:9,Small:10,Medium:12,Large:14}[ifvgSettings.textSize]
   const linePatterns = {solid:[],dashed:[5,4],dotted:[1,3]}
-  const drawZone = (zone, color, fill, showVolume, lineColor = color, linePattern = linePatterns.dashed) => {
+  const drawZone = (zone, {color,fill,showVolume,inverted=false,lineColor=color,linePattern=linePatterns.dashed}) => {
     const left = x(zone.start), right = x(zone.right)
     const top = y(zone.top), bottom = y(zone.bottom), mid = y((zone.top+zone.bottom)/2)
     if (fill) {
       ctx.globalAlpha = 0.1
       ctx.fillStyle = color
       ctx.fillRect(left,top,right-left,bottom-top)
-      ctx.globalAlpha = 0.05
-      ctx.strokeStyle = color
-      ctx.strokeRect(left,top,right-left,bottom-top)
     }
     ctx.globalAlpha = 1
     ctx.strokeStyle = lineColor
@@ -150,23 +147,44 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     const greater = Math.max(buy,sell)
     const percent = greater ? Math.floor(Math.min(buy,sell)/greater*100) : 0
     const summary = formatVolume(greater)+' ('+percent+'%)'
-    const lines = !volume ? ['iFCG'] : labelBottom-labelTop >= 2*lineHeight ? [summary,'iFCG'] : [summary+' iFCG']
-    if (labelBottom-labelTop < lineHeight || labelRight-labelLeft <= Math.max(...lines.map(line => ctx.measureText(line).width))+8) return
+    const name = inverted ? 'iFVG' : 'FVG'
+    const nameColor = inverted ? ifvgSettings.bearColor : foreground
+    const labelHeight = labelBottom-labelTop
+    const labelWidth = labelRight-labelLeft-8
+    if (labelHeight < lineHeight || ctx.measureText(name).width > labelWidth) return
+    const centerX = (labelLeft+labelRight)/2
+    const centerY = (labelTop+labelBottom)/2
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    lines.forEach((line,index) => ctx.fillText(line,(labelLeft+labelRight)/2,
-      (labelTop+labelBottom)/2+(index-(lines.length-1)/2)*lineHeight))
+    const summaryWidth = ctx.measureText(summary).width
+    if (volume && labelHeight >= 2*lineHeight && summaryWidth <= labelWidth) {
+      ctx.fillText(summary,centerX,centerY-lineHeight/2)
+      ctx.fillStyle = nameColor
+      ctx.fillText(name,centerX,centerY+lineHeight/2)
+      return
+    }
+    const prefixWidth = ctx.measureText(summary+' ').width
+    const nameWidth = ctx.measureText(name).width
+    if (volume && prefixWidth+nameWidth <= labelWidth) {
+      ctx.fillText(summary,centerX+(summaryWidth-prefixWidth-nameWidth)/2,centerY)
+      ctx.fillStyle = nameColor
+      ctx.fillText(name,centerX+prefixWidth/2,centerY)
+      return
+    }
+    ctx.fillStyle = nameColor
+    ctx.fillText(name,centerX,centerY)
   }
 
   ctx.save()
   ctx.beginPath()
   ctx.rect(plot.left,plot.top,plot.right-plot.left,plot.bottom-plot.top)
   ctx.clip()
-  for (const zone of [...gaps].reverse()) drawZone(zone,foreground,ifvgSettings.showGapZone,true)
+  for (const zone of [...gaps].reverse()) drawZone(zone,{color:foreground,fill:ifvgSettings.showGapZone,showVolume:true})
   for (const zone of [...inversions].reverse()) {
-    drawZone(zone.original,ifvgSettings.originalZoneColor,ifvgSettings.showGapZone,false,
-      ifvgSettings.originalMidlineColor,linePatterns[ifvgSettings.originalMidlineStyle])
-    drawZone(zone,zone.bullish ? ifvgSettings.bullColor : ifvgSettings.bearColor,true,true)
+    drawZone(zone.original,{color:ifvgSettings.originalZoneColor,fill:ifvgSettings.showGapZone,showVolume:false,
+      lineColor:ifvgSettings.originalMidlineColor,linePattern:linePatterns[ifvgSettings.originalMidlineStyle]})
+    drawZone(zone,{color:zone.bullish ? ifvgSettings.bullColor : ifvgSettings.bearColor,fill:true,showVolume:true,
+      inverted:true,lineColor:ifvgSettings.bearColor,linePattern:linePatterns.solid})
   }
   ctx.font = '12px system-ui, sans-serif'
   ctx.textAlign = 'center'
