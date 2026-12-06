@@ -98,7 +98,6 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
   if (!result) return
   const {gaps,inversions,signals,visibleStart,volumes} = result
   const x = index => plot.left+step*(index-visibleStart+0.5)
-  const format = new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2})
   const textSize = {Auto:10,Tiny:9,Small:10,Medium:12,Large:14}[ifvgSettings.textSize]
   const linePatterns = {solid:[],dashed:[5,4],dotted:[1,3]}
   const drawZone = (zone, color, fill, showVolume, lineColor = color, linePattern = linePatterns.dashed) => {
@@ -146,9 +145,19 @@ function drawInversionGaps(ctx, result, plot, step, y, foreground) {
     ctx.globalAlpha = 1
     ctx.fillStyle = foreground
     ctx.font = textSize+'px system-ui, sans-serif'
-    ctx.textAlign = 'right'
-    ctx.textBaseline = 'bottom'
-    ctx.fillText('▲: '+format.format(recent.up)+' | ▼: '+format.format(recent.down),Math.min(right,plot.right)-2,bottom-1)
+    const labelRight = Math.min(right,plot.right)
+    const labelLeft = Math.max(plot.left,left+(labelRight-left)/3)
+    const labelTop = Math.max(top,plot.top)
+    const labelBottom = Math.min(bottom,plot.bottom)
+    const lineHeight = textSize+3
+    const buy = '매수 '+formatVolume(recent.up)
+    const sell = '매도 '+formatVolume(Math.abs(recent.down))
+    const lines = labelBottom-labelTop >= 2*lineHeight ? [buy,sell] : [buy+'  ·  '+sell]
+    if (labelBottom-labelTop < lineHeight || labelRight-labelLeft <= Math.max(...lines.map(line => ctx.measureText(line).width))+8) return
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    lines.forEach((line,index) => ctx.fillText(line,(labelLeft+labelRight)/2,
+      (labelTop+labelBottom)/2+(index-(lines.length-1)/2)*lineHeight))
   }
 
   ctx.save()
