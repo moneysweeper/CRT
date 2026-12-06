@@ -3,12 +3,19 @@ const settingColor=(key,label)=>({key,label,type:'color'})
 const settingNumber=(key,label,min,max,step=1)=>({key,label,type:'number',min,max,step})
 const settingBoolean=(key,label)=>({key,label,type:'boolean'})
 const settingSelect=(key,label,choices)=>({key,label,type:'select',choices})
+const settingTransparency=(key,label)=>settingNumber(key,label+' 투명도 (%)',0,100)
+const lineStyleChoices=[['solid','실선'],['dashed','파선'],['dotted','점선']]
 const settingPriceChoices=[['close','종가'],['open','시가'],['high','고가'],['low','저가'],['hlc3','HLC3'],['hl2','HL2'],['ohlc4','OHLC4']]
 const oscillatorColorFields=[settingColor('bullColor','상승 지표선 색상'),settingColor('bearColor','하락 지표선 색상'),settingColor('bullFill','상승 영역 색상'),settingColor('bearFill','하락 영역 색상'),settingColor('upperFill','상단 초과 영역 색상'),settingColor('lowerFill','하단 미만 영역 색상')]
 const ifvgSettings={
   maxBoxAge:1000,lowerTimeframe:'5m',preventOverlap:true,showBull:true,showBear:true,
   showGapZone:true,textSize:'Tiny',bullColor:'#00ffbb',bearColor:'#ff1100',
-  originalZoneColor:'#434b58',originalMidlineColor:'#434b58',originalMidlineStyle:'dashed'
+  gapColor:'#434b58',gapTransparency:90,gapMidlineColor:'#434b58',gapMidlineStyle:'dashed',gapMidlineTransparency:0,
+  originalZoneColor:'#434b58',originalZoneTransparency:90,
+  originalMidlineColor:'#434b58',originalMidlineStyle:'dashed',originalMidlineTransparency:0,
+  bullZoneTransparency:90,bearZoneTransparency:90,inversionMidlineTransparency:0,
+  buyVolumeTransparency:50,sellVolumeTransparency:50,dividerTransparency:0,
+  textTransparency:0,inversionTextTransparency:0,gapSignalTransparency:50,inversionSignalTransparency:30
 }
 const ifvgTimeframes = {'1m':1,'3m':3,'5m':5,'15m':15,'30m':30,'1h':60,'4h':240,'1d':1440,'1w':10080}
 const additionalSettingsPanels={
@@ -18,11 +25,26 @@ const additionalSettingsPanels={
     settingBoolean('preventOverlap','영역 겹침 방지'),
     settingBoolean('showBull','상승 FVG 표시'),settingBoolean('showBear','하락 FVG 표시'),
     settingBoolean('showGapZone','원본 갭 영역 표시'),
-    settingColor('originalMidlineColor','반전 후 중앙선 색상'),
-    settingSelect('originalMidlineStyle','반전 후 중앙선 종류',[['solid','실선'],['dashed','파선'],['dotted','점선']]),
+    settingColor('gapColor','반전 전 영역 색상'),settingTransparency('gapTransparency','반전 전 영역'),
+    settingColor('gapMidlineColor','반전 전 중앙선 색상'),
+    settingSelect('gapMidlineStyle','반전 전 중앙선 종류',lineStyleChoices),
+    settingTransparency('gapMidlineTransparency','반전 전 중앙선'),
     settingColor('originalZoneColor','반전 후 왼쪽 영역 색상'),
+    settingTransparency('originalZoneTransparency','반전 후 왼쪽 영역'),
+    settingColor('originalMidlineColor','반전 후 왼쪽 중앙선 색상'),
+    settingSelect('originalMidlineStyle','반전 후 왼쪽 중앙선 종류',lineStyleChoices),
+    settingTransparency('originalMidlineTransparency','반전 후 왼쪽 중앙선'),
+    settingColor('bullColor','상승 색상'),settingTransparency('bullZoneTransparency','상승 iFVG 영역'),
+    settingColor('bearColor','하락 색상'),settingTransparency('bearZoneTransparency','하락 iFVG 영역'),
+    settingTransparency('inversionMidlineTransparency','iFVG 빨간 중앙선'),
+    settingTransparency('buyVolumeTransparency','매수 거래량 막대'),
+    settingTransparency('sellVolumeTransparency','매도 거래량 막대'),
+    settingTransparency('dividerTransparency','검은 수직 구분선'),
     settingSelect('textSize','거래량 글자 크기',['Auto','Tiny','Small','Medium','Large'].map(value=>[value,value])),
-    settingColor('bullColor','상승 색상'),settingColor('bearColor','하락 색상')
+    settingTransparency('textTransparency','거래량·FVG 글자'),
+    settingTransparency('inversionTextTransparency','iFVG 글자'),
+    settingTransparency('gapSignalTransparency','FVG 신호'),
+    settingTransparency('inversionSignalTransparency','iFVG 신호')
   ]},
   macd:{title:'MACD 설정',settings:macdSettings,fields:[
     settingColor('bullColor','MACD 상승 색상'),settingColor('bearColor','MACD 하락 색상'),settingColor('signalColor','시그널 색상'),
