@@ -691,9 +691,15 @@ async function fetchCandles(symbol, interval, signal, range = {}, allowEmpty = f
     const query = new URLSearchParams({symbol,interval,limit:'100',...range})
     let response
     try {response = await fetch(base+'/api/stocks?'+query,{signal,cache:'no-store'})}
-    catch (error) {if (error.name === 'AbortError') throw error;throw Error('주식 연결에는 start-local.cmd 실행 후 http://127.0.0.1:8080 접속이 필요합니다.')}
-    if (!response.ok) throw Error('주식 데이터 연결 실패 · 로컬 서버와 데이터 제공처를 확인하세요.')
-    const rows = await response.json()
+    catch (error) {
+      if (error.name === 'AbortError') throw error
+      throw Error('주식 API 연결 실패 · 실행 중인 CRT 서버에서 다시 시도하세요.')
+    }
+    if (response.status === 404 || (response.ok && !response.headers.get('content-type')?.includes('application/json'))) {
+      throw Error('이 주소에는 주식 API가 없습니다. 로컬에서는 start-local.cmd로 실행하세요.')
+    }
+    const rows = await response.json().catch(() => null)
+    if (!response.ok) throw Error(rows?.error || '주식 API 오류 (HTTP '+response.status+')')
     if (!Array.isArray(rows) || (!rows.length && !allowEmpty)) throw Error('제공 범위 내 주식 봉 데이터가 없습니다.')
     return rows
   }
@@ -948,7 +954,9 @@ async function load(reset = false) {
   } catch (error) {
     if (activeRequest !== request) return
     request.abort()
-    status.textContent = isStock(selected) ? (error.message || '주식 시세 연결 실패') : '시세 연결 실패 · 자동으로 다시 시도합니다.'
+    status.textContent = isStock(selected)
+      ? (error.name === 'AbortError' ? '주식 시세 조회 시간 초과 · 자동으로 다시 시도합니다.' : error.message || '주식 시세 연결 실패')
+      : '시세 연결 실패 · 자동으로 다시 시도합니다.'
     panels.filter(panel => !panel.rows.length).forEach(panel => {
       panel.message = '캔들을 불러오지 못했습니다.'
       draw(panel)
