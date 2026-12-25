@@ -48,3 +48,11 @@ OB_ALERT_STATE_FILE=/var/data/ob-alert-state.json처럼 지정하세요.
 Yahoo 또는 Binance가 Render IP 요청을 제한하면 해당 종목의 오류가 기록됩니다.
 알림 시스템이 켜져 있어도 시세 제공처 장애 동안은 알림이 지연되거나 누락될 수 있습니다.
 이전에 공개한 봇 토큰은 폐기하고 새 토큰으로 설정하세요.
+
+## GitHub Actions 전용 암호화폐 감시
+
+CRT 저장소 Settings → Secrets and variables → Actions에 TELEGRAM_BOT_TOKEN 및 TELEGRAM_CHAT_ID를 등록합니다. Render의 환경 변수는 공유되지 않습니다. Actions → Crypto candle alerts에서 실행 기록을 확인합니다. 수동 실행도 실제 신호가 있으면 발송합니다.
+
+매시 03분과 33분(UTC)에 BTC, ETH, SOL, ADA, NEAR를 검사합니다. ICT 5단계는 30분·1시간·4시간봉, 오더블록은 1시간·4시간·일봉입니다. 기존 iFVG 알림과 별개입니다. 최근 299개 마감봉을 사용합니다. 예약 실행은 지연되거나 생략될 수 있으며 마지막 검사 시각을 Actions 캐시로 유지합니다. 캐시 유실이나 전송 직후 중단 시 누락 또는 중복될 수 있습니다.
+
+GitHub에서 수신을 확인한 후 동일한 대상의 Render 감시는 중복되지 않도록 조정하세요. CRT의 기존 모니터를 끄면 기존 주식 및 iFVG 알림에도 영향을 줍니다. 시크릿이나 텔레그램 전송 없이 검사하려면 node crypto-alerts.test.mjs를 사용합니다.
