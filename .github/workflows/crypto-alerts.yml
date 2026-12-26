@@ -1,17 +1,10 @@
-name: Crypto candle alerts
-on:
-  schedule:
-    - cron: '3,33 * * * *'
-  workflow_dispatch:
+name: CRT tests
+on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  group: crypto-alerts
-  cancel-in-progress: false
 jobs:
-  monitor:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,17 +12,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/cache/restore@v4
-        with:
-          path: .runtime/crypto.json
-          key: crypto-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: crypto-v1-
-      - run: node crypto-alerts.mjs
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      - uses: actions/cache/save@v4
-        if: always() && hashFiles('.runtime/crypto.json') != ''
-        with:
-          path: .runtime/crypto.json
-          key: crypto-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: npm test
